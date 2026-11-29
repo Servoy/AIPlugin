@@ -105,6 +105,8 @@ cd com.servoy.extensions.runtime.aiplugin
 ./mvnw clean package
 ```
 
+The build fails when line coverage drops below 75% (JaCoCo `check`, bound to the `test` phase). When you run only a subset of the tests (`-Dtest=...`) add `-Djacoco.skip=true` (quote it in PowerShell: `'-Djacoco.skip=true'`), otherwise the check fails on the partial coverage.
+
 CI (`.github/workflows/maven.yml`) runs `xvfb-run ./mvnw -U -B package` in that directory. On `master` it then uploads `target/site/jacoco/jacoco.xml` through the shared `Servoy/servoy-eclipse/.github/actions/upload-coverage` action (needs the `JENKINS_COVERAGE_URL` variable and `JENKINS_COVERAGE_TOKEN` secret).
 
 The build produces:
