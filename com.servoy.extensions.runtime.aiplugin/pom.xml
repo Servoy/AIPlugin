@@ -27,6 +27,8 @@
         <servoy.version>2026.3.1.4143</servoy.version>
         <rhino.version>1.8.0.s13</rhino.version>
 
+        <jacoco.version>0.8.13</jacoco.version>
+
         <langchain4j.version>1.19.3</langchain4j.version>
         <jackson3.version>3.2.4</jackson3.version>
         <pdfbox.version>3.0.8</pdfbox.version>
@@ -586,6 +588,33 @@
                         </configuration>
                         <goals>
                             <goal>eclipse-run</goal>
+                        </goals>
+                    </execution>
+                </executions>
+            </plugin>
+            <!-- JaCoCo: the agent records runtime coverage during the tests; the report is bound to the
+                 test phase (the GitHub workflow runs 'package', not 'verify') and writes
+                 target/site/jacoco/jacoco.xml, which the workflow uploads to the combined Jenkins coverage job. -->
+            <plugin>
+                <groupId>org.jacoco</groupId>
+                <artifactId>jacoco-maven-plugin</artifactId>
+                <version>${jacoco.version}</version>
+                <configuration>
+                    <dataFile>${project.build.directory}/jacoco.exec</dataFile>
+                    <outputDirectory>${project.build.directory}/site/jacoco</outputDirectory>
+                </configuration>
+                <executions>
+                    <execution>
+                        <id>jacoco-prepare-agent</id>
+                        <goals>
+                            <goal>prepare-agent</goal>
+                        </goals>
+                    </execution>
+                    <execution>
+                        <id>jacoco-report</id>
+                        <phase>test</phase>
+                        <goals>
+                            <goal>report</goal>
                         </goals>
                     </execution>
                 </executions>

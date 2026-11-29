@@ -32,6 +32,17 @@ jobs:
         run: xvfb-run ./mvnw -U -B package
         working-directory: ./com.servoy.extensions.runtime.aiplugin
 
+      # Sends the JaCoCo report to the combined Servoy coverage job on Jenkins (master/coverage).
+      # Only master is reported there; a failed upload is a warning, never a failed build.
+      - name: Upload coverage to the combined Servoy coverage job (Jenkins)
+        if: ${{ !cancelled() && github.ref == 'refs/heads/master' && vars.JENKINS_COVERAGE_URL != '' }}
+        uses: Servoy/servoy-eclipse/.github/actions/upload-coverage@master
+        with:
+          jenkins-url: ${{ vars.JENKINS_COVERAGE_URL }}
+          trigger-token: ${{ secrets.JENKINS_COVERAGE_TOKEN }}
+          working-directory: ./com.servoy.extensions.runtime.aiplugin
+          patterns: '*target/site/jacoco/jacoco.xml'
+
       - name: Upload Workspace Logs & Target Files
         if: always()
         uses: actions/upload-artifact@v6
