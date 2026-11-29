@@ -4,13 +4,30 @@
 
 This is a **Servoy runtime plugin** (`plugins.ai`) that exposes AI capabilities to Servoy Solutions. It provides a scripting API for chat completions, embeddings, vector stores, and tool use (including MCP) — backed by multiple LLM providers.
 
-- **Package**: `com.servoy.extensions.runtime.aiplugin`
+- **Package**: `com.servoy.extensions.aiplugin` (Maven artifact `com.servoy:servoy-aiplugin`)
 - **Packaging**: OSGi bundle (Apache Felix `maven-bundle-plugin`)
 - **Java**: 21
-- **Build**: Maven (`mvn package` produces the bundle JAR plus provider-specific ZIP assemblies)
+- **Build**: Maven via the wrapper (`./mvnw package` produces the bundle JAR plus provider-specific ZIP assemblies)
 - **Test framework**: JUnit 5 + Mockito
-- **Primary dependency**: [LangChain4j](https://github.com/langchain4j/langchain4j) `1.19.0`
-- **Servoy SDK**: `2026.3.x`
+- **Coverage**: JaCoCo (`target/site/jacoco/jacoco.xml`), uploaded to the combined Servoy coverage job on Jenkins by the GitHub workflow
+- **Primary dependency**: [LangChain4j](https://github.com/langchain4j/langchain4j) (version in the `langchain4j.version` property of `pom.xml`)
+- **Servoy SDK**: `2026.3.x` (`servoy.version` property)
+
+## Repository Layout
+
+The git root is the opencode project root; the plugin itself is in a subdirectory.
+
+```
+.                                       — git root = opencode project = Eclipse project "servoy-aiplugin"
+├── AGENTS.md, opencode.json            — this file and the opencode config
+├── docs/                               — specs (*.spec.md)
+├── .opencode/                          — commands, plugins, sdd project-context, skills
+├── .github/workflows/maven.yml         — CI build, pre-release and coverage upload
+├── Example_AI_Plugin/                  — example Servoy solution
+└── com.servoy.extensions.runtime.aiplugin/   — the plugin (pom.xml, src/, mvnw) = Eclipse project "com.servoy.extensions.runtime.aiplugin"
+```
+
+`servoy_base`, `servoy_shared`, `org.eclipse.dltk.javascript.rhino` and `target` in the root are generated or unpacked by the build; do not edit or commit them.
 
 ## Supported AI Providers
 
@@ -73,16 +90,22 @@ All builders extend `BaseChatBuilder` which handles shared concerns: tools, MCP 
 
 ## Build & Test
 
-```bash
-# Build (produces bundle JAR + provider ZIP assemblies in target/)
-mvn package
+Run Maven from the plugin subdirectory `com.servoy.extensions.runtime.aiplugin/` (that is where `pom.xml` and `mvnw` live; the git root has no `pom.xml`):
 
-# Run tests
-mvn test
+```bash
+cd com.servoy.extensions.runtime.aiplugin
+
+# Build (produces bundle JAR + provider ZIP assemblies in target/)
+./mvnw package
+
+# Run tests (also writes the JaCoCo report to target/site/jacoco/jacoco.xml)
+./mvnw test
 
 # Clean build
-mvn clean package
+./mvnw clean package
 ```
+
+CI (`.github/workflows/maven.yml`) runs `xvfb-run ./mvnw -U -B package` in that directory. On `master` it then uploads `target/site/jacoco/jacoco.xml` through the shared `Servoy/servoy-eclipse/.github/actions/upload-coverage` action (needs the `JENKINS_COVERAGE_URL` variable and `JENKINS_COVERAGE_TOKEN` secret).
 
 The build produces:
 - Main bundle JAR (OSGi)
@@ -95,15 +118,19 @@ The build produces:
 
 This project is developed inside Eclipse. **Always prefer Eclipse MCP server tools over built-in file tools** for all file operations.
 
-**⚠️ Everything runs through Code Mode.** The Eclipse MCP servers (`eclipse-coder`, `eclipse-ide`, `eclipse-git`, `eclipse-pde`, `eclipse-runner`, `eclipse-context`) and the other MCP tools (`memory`, `time`, `codebase-memory-mcp`) are exposed **only through Code Mode** — there is no direct top-level tool. Call each from inside the **`execute`** tool using bracket notation, e.g. `await tools["eclipse-coder"].replaceString({ ... })` or `await tools["eclipse-ide"].getCompilationErrors({ ... })`. **NEVER** call them as plain tools (`eclipse-coder_replaceString`, `eclipse-ide_getCompilationErrors`, `tools.eclipse_ide...`) — those names do not exist in Code Mode and the call fails with *"No tool named ... is currently available."* When that happens, **do not fall back to the built-in `edit`/`write`** — fix the call by wrapping it in `execute` with the bracket form. If a tool is not shown, find it with `search(...)` inside an `execute` script (synchronous — no `await`). The only tools called directly are the built-in `read`, `grep`, `glob`, and `shell`.
+There are two Eclipse projects in this checkout:
+- `servoy-aiplugin` — the git root. Use it as `projectName` for root-level files: `AGENTS.md`, `opencode.json`, `docs/`, `.opencode/`, `.github/`, `README.md`.
+- `com.servoy.extensions.runtime.aiplugin` — the plugin. Use it as `projectName` for `pom.xml`, `src/` and everything else under the plugin directory (Java compile, quick fix, refactoring and JUnit tools only work here).
 
-**Every file inside the Eclipse project MUST be edited through `eclipse-coder`**, never the built-in `edit`/`write` (they write behind Eclipse's back and desync the editor, JDT model and undo history). In the table below, each "Use" entry is shorthand for the bracketed Code Mode call, e.g. `tools["eclipse-ide"].readProjectResource(...)`.
+**⚠️ Everything runs through Code Mode.** The Eclipse MCP servers (`eclipse-coder`, `eclipse-ide`, `eclipse-git`, `eclipse-pde`, `eclipse-runner`, `eclipse-context`) and the other MCP tools (`memory`, `time`, the `codebase_*` index tools) are exposed **only through Code Mode** — there is no direct top-level tool. Call each from inside the **`execute`** tool using bracket notation, e.g. `await tools["eclipse-coder"].replaceString({ ... })` or `await tools["eclipse-ide"].getCompilationErrors({ ... })`. **NEVER** call them as plain tools (`eclipse-coder_replaceString`, `eclipse-ide_getCompilationErrors`, `tools.eclipse_ide...`) — those names do not exist in Code Mode and the call fails with *"No tool named ... is currently available."* When that happens, **do not fall back to the built-in `edit`/`write`** — fix the call by wrapping it in `execute` with the bracket form. If a tool is not shown, find it with `search(...)` inside an `execute` script (synchronous — no `await`). The only tools called directly are the built-in `read`, `grep`, `glob`, and `shell`.
+
+**Every file inside an Eclipse project (both projects above) MUST be edited through `eclipse-coder`**, never the built-in `edit`/`write` (they write behind Eclipse's back and desync the editor, JDT model and undo history). In the table below, each "Use" entry is shorthand for the bracketed Code Mode call, e.g. `tools["eclipse-ide"].readProjectResource(...)`.
 
 | Operation | Use (via `execute`) | Do NOT use |
 |---|---|---|
-| Read files | `tools["eclipse-ide"].readProjectResource` | built-in `read` tool |
+| Read files | `tools["eclipse-ide"].readProjectResource` (also `getSource`, `getFilteredSource`) | built-in `read` tool |
 | Write/create files | `tools["eclipse-coder"].createFile` / `replaceFileContent` | built-in `write` tool |
-| Edit files | `tools["eclipse-coder"].replaceString` / `applyPatch` / `applyTextEdits` | built-in `edit` tool |
+| Edit files | `tools["eclipse-coder"].replaceString` / `applyPatch` / `insertIntoFile` / `applyTextEdits` / `deleteLinesInFile` | built-in `edit` tool |
 | Search text | `tools["eclipse-ide"].fileSearch` / `fileSearchRegExp` | built-in `grep` |
 | Find files | `tools["eclipse-ide"].findFiles` | built-in `glob` |
 | Find types | `tools["eclipse-ide"].searchTypes` | — |
@@ -118,24 +145,25 @@ This project is developed inside Eclipse. **Always prefer Eclipse MCP server too
 | Format code | `tools["eclipse-coder"].formatFile` | — |
 | Java refactoring | `tools["eclipse-coder"].refactorRename*` / `refactorMove*` | manual find-replace |
 | Git operations | `tools["eclipse-git"].git*` | — |
-| Run tests | `tools["eclipse-ide"].runJUnitTests` | — |
+| Run tests | `tools["eclipse-ide"].runJUnitTests` (discover with `findTestClasses`) | — |
 | Project layout | `tools["eclipse-ide"].getProjectLayout` | `ls` / `dir` |
 
 ### Exceptions — Bash is fine for:
 
-- **Maven commands**: `mvn package`, `mvn test`, `mvn clean`, `mvn versions:display-dependency-updates`, etc.
+- **Maven commands**: `./mvnw package`, `./mvnw test`, `./mvnw clean`, `./mvnw versions:display-dependency-updates`, etc. (run from `com.servoy.extensions.runtime.aiplugin/`)
 - **Git operations** not covered by Eclipse MCP (e.g., complex log queries, rebasing)
 - **System commands**: checking environment, running scripts
 
-### Codebase Knowledge Graph
+### Code Discovery
 
-The project is indexed in `codebase-memory-mcp`. Use graph tools for structural code discovery before falling back to text search. See the global `AGENTS.md` for full usage instructions.
+For exact Java facts (callers, references, hierarchy, compile errors) use the Eclipse MCP tools above. For vague "where does X live" questions use the semantic index tools (`codebase_context`, `codebase_search`, `implementation_lookup`, `find_similar`); see the global `AGENTS.md` for when to use which.
 
-### Eclipse Project Name
+### Eclipse Project Names
 
-The Eclipse project name is: `com.servoy.extensions.runtime.aiplugin`
+- `com.servoy.extensions.runtime.aiplugin` — the plugin; use for all Java/`pom.xml` work.
+- `servoy-aiplugin` — the git root; use for `AGENTS.md`, `docs/`, `.opencode/`, `.github/`, `opencode.json`.
 
-Use this as the `projectName` parameter for all Eclipse MCP tool calls.
+Pass the right one as the `projectName` parameter for every Eclipse MCP tool call.
 
 ## After Every Code Change
 
