@@ -32,6 +32,10 @@ jobs:
         run: xvfb-run ./mvnw -U -B package
         working-directory: ./com.servoy.extensions.runtime.aiplugin
 
+      - name: Coverage summary to job
+        if: always()
+        run: python3 .github/scripts/jacoco-summary.py >> $GITHUB_STEP_SUMMARY || true
+
       # Sends the JaCoCo report to the combined Servoy coverage job on Jenkins (master/coverage).
       # Only master is reported there; a failed upload is a warning, never a failed build.
       - name: Upload coverage to the combined Servoy coverage job (Jenkins)
