@@ -104,12 +104,12 @@ public class OpenAiChatBuilder extends BaseChatBuilder<OpenAiChatBuilder> implem
 	 * {@link #build()} gets a chance to report the missing provider cleanly via {@link ProviderLoader}.
 	 * </p>
 	 */
-	public static final List<String> VALID_REASONING_EFFORTS = List.of("none", "minimal", "low", "medium", "high", "xhigh");
+	public static final List<String> VALID_REASONING_EFFORTS = List.of("none", "minimal", "low", "medium", "high", "xhigh", "max");
 
 	/**
 	 * Sets the reasoning effort level for reasoning models. Must be one of the values accepted by
 	 * the OpenAI Responses API (case-insensitive): {@code none}, {@code minimal}, {@code low},
-	 * {@code medium}, {@code high} or {@code xhigh}. Only effective when using the Responses API;
+	 * {@code medium}, {@code high}, {@code xhigh} or {@code max}. Only effective when using the Responses API;
 	 * silently ignored for the Chat Completions fallback.
 	 *
 	 * @param reasoningEffort The reasoning effort level.

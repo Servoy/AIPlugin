@@ -35,6 +35,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 
 import com.openai.client.OpenAIClient;
+import com.openai.core.JsonMissing;
 import com.openai.core.http.StreamResponse;
 import com.openai.models.ReasoningEffort;
 import com.openai.models.responses.ResponseCompletedEvent;
@@ -263,6 +264,7 @@ class OpenAiFilesResponsesStreamingChatModelTest
 		ResponseUsage.InputTokensDetails inDetails = mock(ResponseUsage.InputTokensDetails.class);
 		ResponseUsage.OutputTokensDetails outDetails = mock(ResponseUsage.OutputTokensDetails.class);
 		when(inDetails.cachedTokens()).thenReturn(cached);
+		when(inDetails._cacheWriteTokens()).thenReturn(JsonMissing.of());
 		when(outDetails.reasoningTokens()).thenReturn(reasoning);
 		when(u.inputTokens()).thenReturn(in);
 		when(u.outputTokens()).thenReturn(out);
@@ -497,13 +499,19 @@ class OpenAiFilesResponsesStreamingChatModelTest
 		@CsvSource({ "completed,false,STOP", "completed,true,TOOL_EXECUTION", "incomplete,false,LENGTH", "failed,false,OTHER", "whatever,true,OTHER" })
 		void mapping(String status, boolean hasToolCalls, String expected)
 		{
-			assertEquals(expected, OpenAiFilesResponsesStreamingChatModel.mapStatusToFinishReason(status, hasToolCalls));
+			assertEquals(expected, OpenAiFilesResponsesStreamingChatModel.mapStatusToFinishReason(status, null, hasToolCalls));
+		}
+
+		@Test
+		void incompleteByContentFilter()
+		{
+			assertEquals("CONTENT_FILTER", OpenAiFilesResponsesStreamingChatModel.mapStatusToFinishReason("incomplete", "content_filter", false));
 		}
 
 		@Test
 		void nullStatus()
 		{
-			assertNull(OpenAiFilesResponsesStreamingChatModel.mapStatusToFinishReason(null, false));
+			assertNull(OpenAiFilesResponsesStreamingChatModel.mapStatusToFinishReason(null, null, false));
 		}
 	}
 
@@ -718,7 +726,7 @@ class OpenAiFilesResponsesStreamingChatModelTest
 		{
 			ToolExecutionResultMessage m = ToolExecutionResultMessage.from("call_1", "lookup", "42");
 			List<ResponseInputItem> items = inputItems(build(params(), m));
-			assertEquals("call_1", items.get(0).asFunctionCallOutput().callId());
+			assertEquals("call_1", items.get(0).asFunctionCallOutput().callId().orElse(null));
 			assertEquals("42", items.get(0).asFunctionCallOutput().output().asString());
 		}
 

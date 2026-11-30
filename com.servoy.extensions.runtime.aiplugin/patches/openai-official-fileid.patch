@@ -2,7 +2,7 @@
 #
 # Modification applied to the vendored copy of LangChain4j's
 # dev.langchain4j.model.openaiofficial.OpenAiOfficialResponsesStreamingChatModel
-# (LangChain4j 1.19.0-beta29), which lives in this repo as:
+# (LangChain4j 1.24.1-beta34), which lives in this repo as:
 #   src/main/java/com/servoy/extensions/aiplugin/chat/openai/OpenAiFilesResponsesStreamingChatModel.java
 #
 # The vendored file is a VERBATIM copy of the upstream source EXCEPT:
