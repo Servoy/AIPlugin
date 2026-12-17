@@ -3,7 +3,6 @@ package com.servoy.extensions.aiplugin.chat;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
-import java.lang.reflect.Field;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -84,29 +83,23 @@ class AnthropicChatBuilderTest
 	{
 		@Test
 		@DisplayName("default model name is claude-sonnet-5")
-		void defaultModelName() throws Exception
+		void defaultModelName()
 		{
-			Field modelNameField = AnthropicChatBuilder.class.getDeclaredField("modelName");
-			modelNameField.setAccessible(true);
-			assertEquals("claude-sonnet-5", modelNameField.get(builder));
+			assertEquals("claude-sonnet-5", builder.modelName);
 		}
 
 		@Test
 		@DisplayName("default temperature is null")
-		void defaultTemperatureIsNull() throws Exception
+		void defaultTemperatureIsNull()
 		{
-			Field temperatureField = AnthropicChatBuilder.class.getDeclaredField("temperature");
-			temperatureField.setAccessible(true);
-			assertNull(temperatureField.get(builder));
+			assertNull(builder.temperature);
 		}
 
 		@Test
 		@DisplayName("default apiKey is null")
-		void defaultApiKeyIsNull() throws Exception
+		void defaultApiKeyIsNull()
 		{
-			Field apiKeyField = AnthropicChatBuilder.class.getDeclaredField("apiKey");
-			apiKeyField.setAccessible(true);
-			assertNull(apiKeyField.get(builder));
+			assertNull(builder.apiKey);
 		}
 	}
 
@@ -116,62 +109,50 @@ class AnthropicChatBuilderTest
 	{
 		@Test
 		@DisplayName("apiKey() sets the apiKey field")
-		void apiKeySetsField() throws Exception
+		void apiKeySetsField()
 		{
 			builder.apiKey("my-secret-key");
-			Field apiKeyField = AnthropicChatBuilder.class.getDeclaredField("apiKey");
-			apiKeyField.setAccessible(true);
-			assertEquals("my-secret-key", apiKeyField.get(builder));
+			assertEquals("my-secret-key", builder.apiKey);
 		}
 
 		@Test
 		@DisplayName("modelName() sets the modelName field")
-		void modelNameSetsField() throws Exception
+		void modelNameSetsField()
 		{
 			builder.modelName("claude-opus-4");
-			Field modelNameField = AnthropicChatBuilder.class.getDeclaredField("modelName");
-			modelNameField.setAccessible(true);
-			assertEquals("claude-opus-4", modelNameField.get(builder));
+			assertEquals("claude-opus-4", builder.modelName);
 		}
 
 		@Test
 		@DisplayName("temperature() sets the temperature field")
-		void temperatureSetsField() throws Exception
+		void temperatureSetsField()
 		{
 			builder.temperature(0.9);
-			Field temperatureField = AnthropicChatBuilder.class.getDeclaredField("temperature");
-			temperatureField.setAccessible(true);
-			assertEquals(0.9, temperatureField.get(builder));
+			assertEquals(Double.valueOf(0.9), builder.temperature);
 		}
 
 		@Test
 		@DisplayName("apiKey() accepts null")
-		void apiKeyAcceptsNull() throws Exception
+		void apiKeyAcceptsNull()
 		{
 			builder.apiKey("key").apiKey(null);
-			Field apiKeyField = AnthropicChatBuilder.class.getDeclaredField("apiKey");
-			apiKeyField.setAccessible(true);
-			assertNull(apiKeyField.get(builder));
+			assertNull(builder.apiKey);
 		}
 
 		@Test
 		@DisplayName("modelName() accepts null")
-		void modelNameAcceptsNull() throws Exception
+		void modelNameAcceptsNull()
 		{
 			builder.modelName(null);
-			Field modelNameField = AnthropicChatBuilder.class.getDeclaredField("modelName");
-			modelNameField.setAccessible(true);
-			assertNull(modelNameField.get(builder));
+			assertNull(builder.modelName);
 		}
 
 		@Test
 		@DisplayName("temperature() accepts null")
-		void temperatureAcceptsNull() throws Exception
+		void temperatureAcceptsNull()
 		{
 			builder.temperature(0.5).temperature(null);
-			Field temperatureField = AnthropicChatBuilder.class.getDeclaredField("temperature");
-			temperatureField.setAccessible(true);
-			assertNull(temperatureField.get(builder));
+			assertNull(builder.temperature);
 		}
 	}
 
@@ -212,12 +193,10 @@ class AnthropicChatBuilderTest
 
 		@Test
 		@DisplayName("maxMemoryTokens sets tokens field in base class")
-		void maxMemoryTokensSetsField() throws Exception
+		void maxMemoryTokensSetsField()
 		{
 			builder.maxMemoryTokens(8192);
-			Field tokensField = BaseChatBuilder.class.getDeclaredField("tokens");
-			tokensField.setAccessible(true);
-			assertEquals(8192, tokensField.get(builder));
+			assertEquals(Integer.valueOf(8192), builder.tokens);
 		}
 
 		@Test

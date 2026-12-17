@@ -6,7 +6,7 @@ Servoy application server via langchain4j.
 
 ## SDD variant
 
-This repo uses the **sdd-java-plain** shared skill (plain-Java / standard-Maven). It is a
+This repo uses the **sdd-java-plain-next** shared skill (plain Java / Maven pipeline, current Java test rules). It is a
 Servoy runtime extension packaged as a bundle via `maven-bundle-plugin`, but the development
 model is standard Maven — dependencies in `pom.xml`, JUnit 5 + Mockito, `mvn` build/test.
 It is NOT an Eclipse-plugin/Tycho project (no target platform, no hand-authored MANIFEST).
@@ -71,7 +71,19 @@ provided lib, add its groupId to the relevant exclude list.
 
 ## Testing
 
-- JUnit 5 (Jupiter) + Mockito, under `src/test/java`, run with `mvn test`.
+- **Framework:** JUnit 5 (Jupiter) + Mockito, under `src/test/java`, in the **same package** as the
+  class under test (so package-private members are reachable), run with `mvn test`. Name a test class
+  after its class with the suffix `Test` (convention).
+- **How the build finds a test:** surefire hands every class to JUnit (`<include>**/*.java</include>` in
+  `pom.xml`), which runs the methods that carry `@Test` / `@ParameterizedTest`; the class name selects
+  nothing. Do not add includes or excludes to the surefire configuration for a test. Helpers
+  (`TestChatBuilder`, `FakeEmbeddingModel`, `TestPdfs`) carry no test annotation.
+- **Reflection only as the last resort** (the SDD skill has the full rules): test through the public API,
+  or make the member package-private (visibility only, with a comment) and use it from the test. Example:
+  the fields of `AnthropicChatBuilder` and `BedrockChatBuilder` and `OpenAiChatBuilder.shouldUseResponsesApi()`
+  are package-private for their tests; the protected `BaseChatBuilder.tokens` is reachable from the same
+  package. No tests that only check that a class implements an interface or that a member exists (the
+  compiler does that).
 - Mock collaborators (langchain4j model clients, Servoy services) with Mockito; do not make
   real LLM/network calls in unit tests.
 - No OSGi/PDE test runner — this is standard surefire.

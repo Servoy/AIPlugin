@@ -3,7 +3,6 @@ package com.servoy.extensions.aiplugin.chat;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
-import java.lang.reflect.Method;
 import java.util.Arrays;
 import java.util.List;
 
@@ -44,51 +43,51 @@ class OpenAiChatBuilderTest
 	{
 		@Test
 		@DisplayName("returns true when no baseUrl is set")
-		void returnsTrueWhenNoBaseUrl() throws Exception
+		void returnsTrueWhenNoBaseUrl()
 		{
-			assertTrue(invokeShouldUseResponsesApi(builder));
+			assertTrue(builder.shouldUseResponsesApi());
 		}
 
 		@Test
 		@DisplayName("returns true when baseUrl starts with https://api.openai.com")
-		void returnsTrueWhenBaseUrlIsOpenAi() throws Exception
+		void returnsTrueWhenBaseUrlIsOpenAi()
 		{
 			builder.baseUrl("https://api.openai.com/v1");
-			assertTrue(invokeShouldUseResponsesApi(builder));
+			assertTrue(builder.shouldUseResponsesApi());
 		}
 
 		@Test
 		@DisplayName("returns false when baseUrl is a custom endpoint")
-		void returnsFalseWhenCustomBaseUrl() throws Exception
+		void returnsFalseWhenCustomBaseUrl()
 		{
 			builder.baseUrl("https://ionos.example.com/v1");
-			assertFalse(invokeShouldUseResponsesApi(builder));
+			assertFalse(builder.shouldUseResponsesApi());
 		}
 
 		@Test
 		@DisplayName("returns true when useResponsesApi(true) overrides custom baseUrl")
-		void returnsTrueWhenExplicitOverrideWithCustomBaseUrl() throws Exception
+		void returnsTrueWhenExplicitOverrideWithCustomBaseUrl()
 		{
 			builder.baseUrl("https://ionos.example.com/v1");
 			builder.useResponsesApi(true);
-			assertTrue(invokeShouldUseResponsesApi(builder));
+			assertTrue(builder.shouldUseResponsesApi());
 		}
 
 		@Test
 		@DisplayName("returns false when useResponsesApi(false) overrides no baseUrl")
-		void returnsFalseWhenExplicitFalseOverride() throws Exception
+		void returnsFalseWhenExplicitFalseOverride()
 		{
 			builder.useResponsesApi(false);
-			assertFalse(invokeShouldUseResponsesApi(builder));
+			assertFalse(builder.shouldUseResponsesApi());
 		}
 
 		@Test
 		@DisplayName("returns false when useResponsesApi(false) overrides OpenAI baseUrl")
-		void returnsFalseWhenExplicitFalseOverridesOpenAiUrl() throws Exception
+		void returnsFalseWhenExplicitFalseOverridesOpenAiUrl()
 		{
 			builder.baseUrl("https://api.openai.com/v1");
 			builder.useResponsesApi(false);
-			assertFalse(invokeShouldUseResponsesApi(builder));
+			assertFalse(builder.shouldUseResponsesApi());
 		}
 	}
 
@@ -351,12 +350,5 @@ class OpenAiChatBuilderTest
 				"OpenAiChatBuilder.VALID_REASONING_EFFORTS is out of sync with the OpenAI SDK's ReasoningEffort.Known enum. " +
 					"Update the literal list in OpenAiChatBuilder to match (keep it a literal; do not reference the SDK type there).");
 		}
-	}
-
-	private boolean invokeShouldUseResponsesApi(OpenAiChatBuilder target) throws Exception
-	{
-		Method method = OpenAiChatBuilder.class.getDeclaredMethod("shouldUseResponsesApi");
-		method.setAccessible(true);
-		return (boolean)method.invoke(target);
 	}
 }

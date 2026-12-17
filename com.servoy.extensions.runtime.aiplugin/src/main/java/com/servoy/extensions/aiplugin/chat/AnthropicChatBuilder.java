@@ -20,18 +20,20 @@ import dev.langchain4j.service.AiServices;
 @ServoyDocumented
 public class AnthropicChatBuilder extends BaseChatBuilder<AnthropicChatBuilder> implements IJavaScriptType
 {
+	// The fields are package-private so that AnthropicChatBuilderTest, in this package, can check what the setters
+	// stored without reflection.
 	/**
 	 * The Anthropic API key.
 	 */
-	private String apiKey;
+	String apiKey;
 	/**
 	 * The Anthropic model name (default: "claude-sonnet-5").
 	 */
-	private String modelName = "claude-sonnet-5";
+	String modelName = "claude-sonnet-5";
 	/**
 	 * The temperature for the Anthropic model (controls randomness).
 	 */
-	private Double temperature;
+	Double temperature;
 
 	/**
 	 * Constructs an AnthropicChatBuilder with the given plugin access.

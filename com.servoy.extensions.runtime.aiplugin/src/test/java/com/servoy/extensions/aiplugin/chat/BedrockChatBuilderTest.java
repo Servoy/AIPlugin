@@ -3,7 +3,6 @@ package com.servoy.extensions.aiplugin.chat;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
-import java.lang.reflect.Field;
 import java.util.Collections;
 
 import org.junit.jupiter.api.BeforeEach;
@@ -107,47 +106,37 @@ class BedrockChatBuilderTest
 	{
 		@Test
 		@DisplayName("default modelId is us.anthropic.claude-sonnet-4-20250514-v1:0")
-		void defaultModelId() throws Exception
+		void defaultModelId()
 		{
-			Field modelIdField = BedrockChatBuilder.class.getDeclaredField("modelId");
-			modelIdField.setAccessible(true);
-			assertEquals("us.anthropic.claude-sonnet-4-20250514-v1:0", modelIdField.get(builder));
+			assertEquals("us.anthropic.claude-sonnet-4-20250514-v1:0", builder.modelId);
 		}
 
 		@Test
 		@DisplayName("default region is null")
-		void defaultRegionIsNull() throws Exception
+		void defaultRegionIsNull()
 		{
-			Field regionField = BedrockChatBuilder.class.getDeclaredField("region");
-			regionField.setAccessible(true);
-			assertNull(regionField.get(builder));
+			assertNull(builder.region);
 		}
 
 		@Test
 		@DisplayName("default accessKeyId is null")
-		void defaultAccessKeyIdIsNull() throws Exception
+		void defaultAccessKeyIdIsNull()
 		{
-			Field accessKeyIdField = BedrockChatBuilder.class.getDeclaredField("accessKeyId");
-			accessKeyIdField.setAccessible(true);
-			assertNull(accessKeyIdField.get(builder));
+			assertNull(builder.accessKeyId);
 		}
 
 		@Test
 		@DisplayName("default secretAccessKey is null")
-		void defaultSecretAccessKeyIsNull() throws Exception
+		void defaultSecretAccessKeyIsNull()
 		{
-			Field secretAccessKeyField = BedrockChatBuilder.class.getDeclaredField("secretAccessKey");
-			secretAccessKeyField.setAccessible(true);
-			assertNull(secretAccessKeyField.get(builder));
+			assertNull(builder.secretAccessKey);
 		}
 
 		@Test
 		@DisplayName("default temperature is null")
-		void defaultTemperatureIsNull() throws Exception
+		void defaultTemperatureIsNull()
 		{
-			Field temperatureField = BedrockChatBuilder.class.getDeclaredField("temperature");
-			temperatureField.setAccessible(true);
-			assertNull(temperatureField.get(builder));
+			assertNull(builder.temperature);
 		}
 	}
 
@@ -157,62 +146,50 @@ class BedrockChatBuilderTest
 	{
 		@Test
 		@DisplayName("region() sets the region field")
-		void regionSetsField() throws Exception
+		void regionSetsField()
 		{
 			builder.region("eu-west-1");
-			Field regionField = BedrockChatBuilder.class.getDeclaredField("region");
-			regionField.setAccessible(true);
-			assertEquals("eu-west-1", regionField.get(builder));
+			assertEquals("eu-west-1", builder.region);
 		}
 
 		@Test
 		@DisplayName("modelId() sets the modelId field")
-		void modelIdSetsField() throws Exception
+		void modelIdSetsField()
 		{
 			builder.modelId("us.meta.llama3-70b-instruct-v1:0");
-			Field modelIdField = BedrockChatBuilder.class.getDeclaredField("modelId");
-			modelIdField.setAccessible(true);
-			assertEquals("us.meta.llama3-70b-instruct-v1:0", modelIdField.get(builder));
+			assertEquals("us.meta.llama3-70b-instruct-v1:0", builder.modelId);
 		}
 
 		@Test
 		@DisplayName("accessKeyId() sets the accessKeyId field")
-		void accessKeyIdSetsField() throws Exception
+		void accessKeyIdSetsField()
 		{
 			builder.accessKeyId("AKIAIOSFODNN7EXAMPLE");
-			Field accessKeyIdField = BedrockChatBuilder.class.getDeclaredField("accessKeyId");
-			accessKeyIdField.setAccessible(true);
-			assertEquals("AKIAIOSFODNN7EXAMPLE", accessKeyIdField.get(builder));
+			assertEquals("AKIAIOSFODNN7EXAMPLE", builder.accessKeyId);
 		}
 
 		@Test
 		@DisplayName("secretAccessKey() sets the secretAccessKey field")
-		void secretAccessKeySetsField() throws Exception
+		void secretAccessKeySetsField()
 		{
 			builder.secretAccessKey("wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY");
-			Field secretAccessKeyField = BedrockChatBuilder.class.getDeclaredField("secretAccessKey");
-			secretAccessKeyField.setAccessible(true);
-			assertEquals("wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY", secretAccessKeyField.get(builder));
+			assertEquals("wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY", builder.secretAccessKey);
 		}
 
 		@Test
 		@DisplayName("temperature() sets the temperature field")
-		void temperatureSetsField() throws Exception
+		void temperatureSetsField()
 		{
 			builder.temperature(0.9);
-			Field temperatureField = BedrockChatBuilder.class.getDeclaredField("temperature");
-			temperatureField.setAccessible(true);
-			assertEquals(0.9, temperatureField.get(builder));
+			assertEquals(Double.valueOf(0.9), builder.temperature);
 		}
 
 		@Test
 		@DisplayName("temperature() accepts null")
-		void temperatureAcceptsNull() throws Exception
+		void temperatureAcceptsNull()
 		{
 			builder.temperature(0.5).temperature(null);
-			Field temperatureField = BedrockChatBuilder.class.getDeclaredField("temperature");
-			temperatureField.setAccessible(true);
-			assertNull(temperatureField.get(builder));
+			assertNull(builder.temperature);
 		}
 	}
 
@@ -253,12 +230,10 @@ class BedrockChatBuilderTest
 
 		@Test
 		@DisplayName("maxMemoryTokens sets tokens field in base class")
-		void maxMemoryTokensSetsField() throws Exception
+		void maxMemoryTokensSetsField()
 		{
 			builder.maxMemoryTokens(8192);
-			Field tokensField = BaseChatBuilder.class.getDeclaredField("tokens");
-			tokensField.setAccessible(true);
-			assertEquals(8192, tokensField.get(builder));
+			assertEquals(Integer.valueOf(8192), builder.tokens);
 		}
 
 		@Test
