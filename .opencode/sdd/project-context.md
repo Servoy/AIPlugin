@@ -6,7 +6,7 @@ Servoy application server via langchain4j.
 
 ## SDD variant
 
-This repo uses the **sdd-java-plain-next** shared skill (plain Java / Maven pipeline, current Java test rules). It is a
+This repo uses the **sdd-java-plain** shared skill (plain Java / Maven pipeline, current Java test rules). It is a
 Servoy runtime extension packaged as a bundle via `maven-bundle-plugin`, but the development
 model is standard Maven — dependencies in `pom.xml`, JUnit 5 + Mockito, `mvn` build/test.
 It is NOT an Eclipse-plugin/Tycho project (no target platform, no hand-authored MANIFEST).
