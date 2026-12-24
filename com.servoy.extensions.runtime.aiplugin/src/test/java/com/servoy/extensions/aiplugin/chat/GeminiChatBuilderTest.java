@@ -6,11 +6,15 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.RETURNS_DEEP_STUBS;
 import static org.mockito.Mockito.RETURNS_SELF;
+import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+
+import java.util.Collections;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -19,6 +23,7 @@ import org.junit.jupiter.api.Test;
 import org.mockito.MockedStatic;
 
 import com.servoy.j2db.plugins.IClientPluginAccess;
+import com.servoy.j2db.util.Pair;
 
 import dev.langchain4j.memory.ChatMemory;
 import dev.langchain4j.memory.chat.TokenWindowChatMemory;
@@ -69,13 +74,14 @@ class GeminiChatBuilderTest
 			AiServices<Assistant> aiServices = mock(AiServices.class, RETURNS_SELF);
 			when(aiServices.build()).thenReturn(mock(Assistant.class));
 
-			try (MockedStatic<GoogleAiGeminiStreamingChatModel> modelStatic = mockStatic(GoogleAiGeminiStreamingChatModel.class);
-				MockedStatic<AiServices> aiServicesStatic = mockStatic(AiServices.class))
+			GeminiChatBuilder spiedBuilder = spy(builder);
+			doReturn(new Pair<>(aiServices, Collections.emptyList())).when(spiedBuilder).createAssistantBuilder();
+
+			try (MockedStatic<GoogleAiGeminiStreamingChatModel> modelStatic = mockStatic(GoogleAiGeminiStreamingChatModel.class))
 			{
 				modelStatic.when(GoogleAiGeminiStreamingChatModel::builder).thenReturn(modelBuilder);
-				aiServicesStatic.when(() -> AiServices.builder(Assistant.class)).thenReturn(aiServices);
 
-				ChatClient client = builder.apiKey("key").modelName("gemini-2.5-pro").temperature(0.3).useGoogleSearch(true).build();
+				ChatClient client = spiedBuilder.apiKey("key").modelName("gemini-2.5-pro").temperature(0.3).useGoogleSearch(true).build();
 
 				assertNotNull(client);
 				assertInstanceOf(ChatClient.class, client);
@@ -100,15 +106,16 @@ class GeminiChatBuilderTest
 			AiServices<Assistant> aiServices = mock(AiServices.class, RETURNS_SELF);
 			when(aiServices.build()).thenReturn(mock(Assistant.class));
 
+			GeminiChatBuilder spiedBuilder = spy(builder);
+			doReturn(new Pair<>(aiServices, Collections.emptyList())).when(spiedBuilder).createAssistantBuilder();
+
 			try (MockedStatic<GoogleAiGeminiStreamingChatModel> modelStatic = mockStatic(GoogleAiGeminiStreamingChatModel.class);
-				MockedStatic<AiServices> aiServicesStatic = mockStatic(AiServices.class);
 				MockedStatic<GoogleAiGeminiTokenCountEstimator> estimatorStatic = mockStatic(GoogleAiGeminiTokenCountEstimator.class, RETURNS_DEEP_STUBS);
 				MockedStatic<TokenWindowChatMemory> memoryStatic = mockStatic(TokenWindowChatMemory.class, RETURNS_DEEP_STUBS))
 			{
 				modelStatic.when(GoogleAiGeminiStreamingChatModel::builder).thenReturn(modelBuilder);
-				aiServicesStatic.when(() -> AiServices.builder(Assistant.class)).thenReturn(aiServices);
 
-				ChatClient client = builder.apiKey("key").maxMemoryTokens(4096).build();
+				ChatClient client = spiedBuilder.apiKey("key").maxMemoryTokens(4096).build();
 
 				assertNotNull(client);
 				estimatorStatic.verify(GoogleAiGeminiTokenCountEstimator::builder);

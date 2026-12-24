@@ -3,6 +3,7 @@ package com.servoy.extensions.aiplugin.chat;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
+import java.util.Collections;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -14,6 +15,7 @@ import org.mockito.MockedStatic;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import com.servoy.j2db.plugins.IClientPluginAccess;
+import com.servoy.j2db.util.Pair;
 
 
 import dev.langchain4j.memory.chat.TokenWindowChatMemory;
@@ -245,14 +247,15 @@ class AnthropicChatBuilderTest
 			Assistant mockAssistant = mock(Assistant.class);
 			when(mockAiServices.build()).thenReturn(mockAssistant);
 
-			try (MockedStatic<AnthropicStreamingChatModel> modelStatic = mockStatic(AnthropicStreamingChatModel.class);
-				MockedStatic<AiServices> aiServicesStatic = mockStatic(AiServices.class))
+			AnthropicChatBuilder spiedBuilder = spy(builder);
+			doReturn(new Pair<>(mockAiServices, Collections.emptyList())).when(spiedBuilder).createAssistantBuilder();
+
+			try (MockedStatic<AnthropicStreamingChatModel> modelStatic = mockStatic(AnthropicStreamingChatModel.class))
 			{
 				modelStatic.when(AnthropicStreamingChatModel::builder).thenReturn(modelBuilder);
-				aiServicesStatic.when(() -> AiServices.builder(Assistant.class)).thenReturn(mockAiServices);
 
-				builder.apiKey("sk-ant-test-key-1234567890").modelName("claude-sonnet-5");
-				ChatClient result = builder.build();
+				spiedBuilder.apiKey("sk-ant-test-key-1234567890").modelName("claude-sonnet-5");
+				ChatClient result = spiedBuilder.build();
 
 				assertNotNull(result);
 				assertInstanceOf(ChatClient.class, result);
@@ -273,16 +276,17 @@ class AnthropicChatBuilderTest
 			Assistant mockAssistant = mock(Assistant.class);
 			when(mockAiServices.build()).thenReturn(mockAssistant);
 
+			AnthropicChatBuilder spiedBuilder = spy(builder);
+			doReturn(new Pair<>(mockAiServices, Collections.emptyList())).when(spiedBuilder).createAssistantBuilder();
+
 			try (MockedStatic<AnthropicStreamingChatModel> modelStatic = mockStatic(AnthropicStreamingChatModel.class);
-				MockedStatic<AiServices> aiServicesStatic = mockStatic(AiServices.class);
 				MockedStatic<AnthropicTokenCountEstimator> estimatorStatic = mockStatic(AnthropicTokenCountEstimator.class, RETURNS_DEEP_STUBS);
 				MockedStatic<TokenWindowChatMemory> memoryStatic = mockStatic(TokenWindowChatMemory.class, RETURNS_DEEP_STUBS))
 			{
 				modelStatic.when(AnthropicStreamingChatModel::builder).thenReturn(modelBuilder);
-				aiServicesStatic.when(() -> AiServices.builder(Assistant.class)).thenReturn(mockAiServices);
 
-				builder.apiKey("sk-ant-test-key-1234567890").modelName("claude-sonnet-5").maxMemoryTokens(4096);
-				ChatClient result = builder.build();
+				spiedBuilder.apiKey("sk-ant-test-key-1234567890").modelName("claude-sonnet-5").maxMemoryTokens(4096);
+				ChatClient result = spiedBuilder.build();
 
 				assertNotNull(result);
 				estimatorStatic.verify(AnthropicTokenCountEstimator::builder);
