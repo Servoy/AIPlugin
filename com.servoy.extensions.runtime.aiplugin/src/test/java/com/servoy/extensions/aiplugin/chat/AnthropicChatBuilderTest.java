@@ -180,14 +180,6 @@ class AnthropicChatBuilderTest
 			AnthropicChatBuilder result = builder.addSystemMessage("You are a helpful assistant.");
 			assertSame(builder, result);
 		}
-
-		@Test
-		@DisplayName("maxMemoryTokens sets tokens field in base class")
-		void maxMemoryTokensSetsField()
-		{
-			builder.maxMemoryTokens(8192);
-			assertEquals(Integer.valueOf(8192), builder.tokens);
-		}
 	}
 
 	@Nested

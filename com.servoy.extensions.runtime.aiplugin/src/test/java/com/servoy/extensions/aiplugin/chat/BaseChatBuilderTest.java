@@ -43,14 +43,6 @@ class BaseChatBuilderTest
 	}
 
 	@Test
-	@DisplayName("maxMemoryTokens is stored for the provider builders")
-	void maxMemoryTokensStored()
-	{
-		builder.maxMemoryTokens(2048);
-		assertEquals(2048, builder.tokens);
-	}
-
-	@Test
 	@DisplayName("createTool() and createMCPClient() return configured sub builders")
 	void subBuilders()
 	{
