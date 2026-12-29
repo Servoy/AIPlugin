@@ -10,6 +10,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -52,6 +53,7 @@ import com.openai.models.responses.ResponseInputItem;
 import com.openai.models.responses.ResponseOutputItem;
 import com.openai.models.responses.ResponseOutputItemAddedEvent;
 import com.openai.models.responses.ResponseOutputMessage;
+import com.openai.models.responses.ResponseOutputRefusal;
 import com.openai.models.responses.ResponseOutputText;
 import com.openai.models.responses.ResponseReasoningItem;
 import com.openai.models.responses.ResponseReasoningSummaryTextDeltaEvent;
@@ -74,6 +76,7 @@ import dev.langchain4j.data.message.TextContent;
 import dev.langchain4j.data.message.ToolExecutionResultMessage;
 import dev.langchain4j.data.message.UserMessage;
 import dev.langchain4j.data.pdf.PdfFile;
+import dev.langchain4j.exception.ContentFilteredException;
 import dev.langchain4j.exception.UnsupportedFeatureException;
 import dev.langchain4j.model.chat.request.ChatRequest;
 import dev.langchain4j.model.chat.request.ChatRequestParameters;
@@ -91,6 +94,7 @@ import dev.langchain4j.model.chat.response.PartialThinking;
 import dev.langchain4j.model.chat.response.PartialToolCall;
 import dev.langchain4j.model.chat.response.StreamingChatResponseHandler;
 import dev.langchain4j.model.openaiofficial.OpenAiOfficialResponsesChatRequestParameters;
+import dev.langchain4j.model.openaiofficial.OpenAiOfficialTokenUsage;
 import dev.langchain4j.model.output.FinishReason;
 
 @DisplayName("OpenAiFilesResponsesStreamingChatModel")
@@ -158,11 +162,6 @@ class OpenAiFilesResponsesStreamingChatModelTest
 	private static ChatRequest request(OpenAiOfficialResponsesChatRequestParameters parameters, ChatMessage... messages)
 	{
 		return ChatRequest.builder().messages(messages).parameters(parameters).build();
-	}
-
-	private static ResponseCreateParams build(OpenAiOfficialResponsesChatRequestParameters parameters, ChatMessage... messages)
-	{
-		return OpenAiFilesResponsesStreamingChatModel.buildRequestParams(request(parameters, messages), parameters);
 	}
 
 	private static List<ResponseInputItem> inputItems(ResponseCreateParams p)
@@ -305,19 +304,6 @@ class OpenAiFilesResponsesStreamingChatModelTest
 		return ResponseOutputItem.ofReasoning(b.build());
 	}
 
-	private static ResponseOutputItem functionCallItem(String callId, String name, String args)
-	{
-		return ResponseOutputItem.ofFunctionCall(
-			ResponseFunctionToolCall.builder().callId(callId).name(name).arguments(args).build());
-	}
-
-	private static com.openai.models.responses.Response responseWithOutput(ResponseOutputItem... items)
-	{
-		com.openai.models.responses.Response r = mock(com.openai.models.responses.Response.class);
-		when(r.output()).thenReturn(List.of(items));
-		return r;
-	}
-
 	// ---------------------------------------------------------------- builder / configuration
 
 	@Nested
@@ -444,442 +430,6 @@ class OpenAiFilesResponsesStreamingChatModelTest
 			OpenAiFilesResponsesStreamingChatModel model = OpenAiFilesResponsesStreamingChatModel.builder().client(client).modelName("gpt-5").build();
 			assertEquals(dev.langchain4j.model.ModelProvider.OPEN_AI, model.provider());
 			assertTrue(model.supportedCapabilities().contains(dev.langchain4j.model.chat.Capability.RESPONSE_FORMAT_JSON_SCHEMA));
-		}
-	}
-
-	// ---------------------------------------------------------------- validate
-
-	@Nested
-	@DisplayName("validate")
-	class ValidateTests
-	{
-		@Test
-		void topKRejected()
-		{
-			assertThrows(UnsupportedFeatureException.class,
-				() -> OpenAiFilesResponsesStreamingChatModel.validate(DefaultChatRequestParameters.builder().topK(1).build()));
-		}
-
-		@Test
-		void frequencyPenaltyRejected()
-		{
-			assertThrows(UnsupportedFeatureException.class,
-				() -> OpenAiFilesResponsesStreamingChatModel.validate(DefaultChatRequestParameters.builder().frequencyPenalty(0.1).build()));
-		}
-
-		@Test
-		void presencePenaltyRejected()
-		{
-			assertThrows(UnsupportedFeatureException.class,
-				() -> OpenAiFilesResponsesStreamingChatModel.validate(DefaultChatRequestParameters.builder().presencePenalty(0.1).build()));
-		}
-
-		@Test
-		void stopSequencesRejected()
-		{
-			assertThrows(UnsupportedFeatureException.class,
-				() -> OpenAiFilesResponsesStreamingChatModel.validate(DefaultChatRequestParameters.builder().stopSequences(List.of("x")).build()));
-		}
-
-		@Test
-		void emptyStopSequencesAccepted()
-		{
-			assertDoesNotThrow(
-				() -> OpenAiFilesResponsesStreamingChatModel.validate(DefaultChatRequestParameters.builder().stopSequences(List.of()).build()));
-		}
-	}
-
-	// ---------------------------------------------------------------- mapStatusToFinishReason
-
-	@Nested
-	@DisplayName("mapStatusToFinishReason")
-	class FinishReasonTests
-	{
-		@ParameterizedTest
-		@CsvSource({ "completed,false,STOP", "completed,true,TOOL_EXECUTION", "incomplete,false,LENGTH", "failed,false,OTHER", "whatever,true,OTHER" })
-		void mapping(String status, boolean hasToolCalls, String expected)
-		{
-			assertEquals(expected, OpenAiFilesResponsesStreamingChatModel.mapStatusToFinishReason(status, null, hasToolCalls));
-		}
-
-		@Test
-		void incompleteByContentFilter()
-		{
-			assertEquals("CONTENT_FILTER", OpenAiFilesResponsesStreamingChatModel.mapStatusToFinishReason("incomplete", "content_filter", false));
-		}
-
-		@Test
-		void nullStatus()
-		{
-			assertNull(OpenAiFilesResponsesStreamingChatModel.mapStatusToFinishReason(null, null, false));
-		}
-	}
-
-	// ---------------------------------------------------------------- extract helpers
-
-	@Nested
-	@DisplayName("Response extraction helpers")
-	class ExtractTests
-	{
-		@Test
-		void extractTextJoinsAllOutputText()
-		{
-			assertEquals("HelloWorld", OpenAiFilesResponsesStreamingChatModel.extractText(responseWithOutput(messageItem("Hello"), messageItem("World"))));
-		}
-
-		@Test
-		void extractTextNullWhenNoMessage()
-		{
-			assertNull(OpenAiFilesResponsesStreamingChatModel.extractText(responseWithOutput(functionCallItem("c", "n", "{}"))));
-		}
-
-		@Test
-		void extractReasoningSummary()
-		{
-			assertEquals("thought", OpenAiFilesResponsesStreamingChatModel.extractReasoningSummary(responseWithOutput(reasoningItem("thought", null))));
-			assertNull(OpenAiFilesResponsesStreamingChatModel.extractReasoningSummary(responseWithOutput(messageItem("x"))));
-		}
-
-		@Test
-		void extractEncryptedReasoning()
-		{
-			assertEquals("enc", OpenAiFilesResponsesStreamingChatModel.extractEncryptedReasoning(responseWithOutput(reasoningItem("t", "enc"))));
-			assertNull(OpenAiFilesResponsesStreamingChatModel.extractEncryptedReasoning(responseWithOutput(reasoningItem("t", null))));
-			assertNull(OpenAiFilesResponsesStreamingChatModel.extractEncryptedReasoning(responseWithOutput(reasoningItem("t", ""))));
-		}
-
-		@Test
-		void extractToolExecutionRequests()
-		{
-			List<ToolExecutionRequest> requests = OpenAiFilesResponsesStreamingChatModel
-				.extractToolExecutionRequests(responseWithOutput(messageItem("x"), functionCallItem("call_1", "lookup", "{\"q\":1}")));
-			assertEquals(1, requests.size());
-			assertEquals("call_1", requests.get(0).id());
-			assertEquals("lookup", requests.get(0).name());
-			assertEquals("{\"q\":1}", requests.get(0).arguments());
-		}
-
-		@Test
-		void buildAiMessageWithAndWithoutEncryptedReasoning()
-		{
-			AiMessage plain = OpenAiFilesResponsesStreamingChatModel.buildAiMessage("hi", "think", List.of(), null);
-			assertEquals("hi", plain.text());
-			assertEquals("think", plain.thinking());
-			assertNull(plain.attribute(OpenAiFilesResponsesStreamingChatModel.ENCRYPTED_REASONING_KEY, String.class));
-
-			AiMessage withEnc = OpenAiFilesResponsesStreamingChatModel.buildAiMessage("hi", null, List.of(), "enc");
-			assertEquals("enc", withEnc.attribute(OpenAiFilesResponsesStreamingChatModel.ENCRYPTED_REASONING_KEY, String.class));
-		}
-
-		@Test
-		void extractTokenUsage()
-		{
-			var tokenUsage = OpenAiFilesResponsesStreamingChatModel.extractTokenUsage(response(ResponseStatus.COMPLETED, usage(10, 20, 30, 4, 5)));
-			assertEquals(10, tokenUsage.inputTokenCount());
-			assertEquals(20, tokenUsage.outputTokenCount());
-			assertEquals(30, tokenUsage.totalTokenCount());
-			assertEquals(4, tokenUsage.inputTokensDetails().cachedTokens());
-			assertEquals(5, tokenUsage.outputTokensDetails().reasoningTokens());
-		}
-
-		@Test
-		void extractTokenUsageNullWithoutUsage()
-		{
-			assertNull(OpenAiFilesResponsesStreamingChatModel.extractTokenUsage(response(ResponseStatus.COMPLETED, null)));
-		}
-
-		@Test
-		void buildResponseMetadata()
-		{
-			com.openai.models.responses.Response r = response(ResponseStatus.COMPLETED, null);
-			when(r.createdAt()).thenReturn(42.0);
-			var metadata = OpenAiFilesResponsesStreamingChatModel.buildResponseMetadata("resp_1", "gpt-5", r, "STOP", null);
-			assertEquals("resp_1", metadata.id());
-			assertEquals("gpt-5", metadata.modelName());
-			assertEquals(FinishReason.STOP, metadata.finishReason());
-			assertNull(metadata.tokenUsage());
-		}
-	}
-
-	// ---------------------------------------------------------------- buildRequestParams
-
-	@Nested
-	@DisplayName("buildRequestParams")
-	class RequestParamsTests
-	{
-		@Test
-		@DisplayName("maps model, store and sampling options")
-		void basicOptions()
-		{
-			ResponseCreateParams p = build(paramsBuilder().store(true).temperature(0.2).topP(0.8).maxOutputTokens(500).maxToolCalls(3)
-				.parallelToolCalls(false).previousResponseId("resp_0").topLogprobs(2).truncation("auto").serviceTier("priority")
-				.safetyIdentifier("user-1").promptCacheKey("key").build(), UserMessage.from("hi"));
-
-			assertEquals("gpt-5", p.model().orElseThrow().asChat().asString());
-			assertEquals(Optional.of(true), p.store());
-			assertEquals(Optional.of(0.2), p.temperature());
-			assertEquals(Optional.of(0.8), p.topP());
-			assertEquals(Optional.of(500L), p.maxOutputTokens());
-			assertEquals(Optional.of(3L), p.maxToolCalls());
-			assertEquals(Optional.of(false), p.parallelToolCalls());
-			assertEquals(Optional.of("resp_0"), p.previousResponseId());
-			assertEquals(Optional.of(2L), p.topLogprobs());
-			assertTrue(p.truncation().isPresent());
-			assertTrue(p.serviceTier().isPresent());
-			assertEquals(Optional.of("user-1"), p.safetyIdentifier());
-			assertEquals(Optional.of("key"), p.promptCacheKey());
-		}
-
-		@Test
-		@DisplayName("optional fields stay unset when not configured")
-		void optionalFieldsUnset()
-		{
-			ResponseCreateParams p = build(params(), UserMessage.from("hi"));
-			assertTrue(p.temperature().isEmpty());
-			assertTrue(p.topP().isEmpty());
-			assertTrue(p.maxOutputTokens().isEmpty());
-			assertTrue(p.reasoning().isEmpty());
-			assertTrue(p.text().isEmpty());
-			assertTrue(p.tools().isEmpty() || p.tools().get().isEmpty());
-		}
-
-		@Test
-		@DisplayName("include, reasoning, stream options and prompt cache retention")
-		void includeReasoningAndStreamOptions()
-		{
-			ResponseCreateParams p = build(paramsBuilder().include(List.of("reasoning.encrypted_content")).reasoningEffort(ReasoningEffort.LOW)
-				.streamIncludeObfuscation(false).promptCacheRetention("24h").build(), UserMessage.from("hi"));
-
-			assertEquals(1, p.include().orElseThrow().size());
-			assertEquals("reasoning.encrypted_content", p.include().get().get(0).asString());
-			assertEquals(ReasoningEffort.LOW, p.reasoning().orElseThrow().effort().orElseThrow());
-			assertEquals(Optional.of(false), p.streamOptions().orElseThrow().includeObfuscation());
-			assertNotNull(p._additionalBodyProperties().get("prompt_cache_retention"));
-		}
-
-		@Test
-		@DisplayName("empty include list is ignored")
-		void emptyIncludeIgnored()
-		{
-			ResponseCreateParams p = build(paramsBuilder().include(List.of()).build(), UserMessage.from("hi"));
-			assertTrue(p.include().isEmpty());
-		}
-
-		@Test
-		@DisplayName("text verbosity creates a text config")
-		void textVerbosity()
-		{
-			ResponseCreateParams p = build(paramsBuilder().textVerbosity("low").build(), UserMessage.from("hi"));
-			assertTrue(p.text().orElseThrow().verbosity().isPresent());
-		}
-
-		@Test
-		@DisplayName("system, user and assistant messages become easy input messages")
-		void textMessages()
-		{
-			ResponseCreateParams p = build(params(), SystemMessage.from("be nice"), UserMessage.from("hi"), AiMessage.from("hello"));
-			List<ResponseInputItem> items = inputItems(p);
-			assertEquals(3, items.size());
-			assertEquals("be nice", items.get(0).asEasyInputMessage().content().asTextInput());
-			assertEquals(com.openai.models.responses.EasyInputMessage.Role.SYSTEM, items.get(0).asEasyInputMessage().role());
-			assertEquals(com.openai.models.responses.EasyInputMessage.Role.USER, items.get(1).asEasyInputMessage().role());
-			assertEquals("hello", items.get(2).asEasyInputMessage().content().asTextInput());
-			assertEquals(com.openai.models.responses.EasyInputMessage.Role.ASSISTANT, items.get(2).asEasyInputMessage().role());
-		}
-
-		@Test
-		@DisplayName("assistant message with tool calls becomes function call items")
-		void assistantToolCalls()
-		{
-			AiMessage ai = AiMessage.from(ToolExecutionRequest.builder().id("call_1").name("lookup").arguments("{}").build());
-			List<ResponseInputItem> items = inputItems(build(params(), ai));
-			assertEquals(1, items.size());
-			assertEquals("call_1", items.get(0).asFunctionCall().callId());
-			assertEquals("lookup", items.get(0).asFunctionCall().name());
-		}
-
-		@Test
-		@DisplayName("assistant message with encrypted reasoning is preceded by a reasoning item")
-		void assistantWithEncryptedReasoning()
-		{
-			AiMessage ai = AiMessage.builder().text("answer").thinking("why")
-				.attributes(Map.of(OpenAiFilesResponsesStreamingChatModel.ENCRYPTED_REASONING_KEY, "enc")).build();
-			List<ResponseInputItem> items = inputItems(build(params(), ai));
-			assertEquals(2, items.size());
-			assertTrue(items.get(0).isReasoning());
-			assertEquals("enc", items.get(0).asReasoning().encryptedContent().orElseThrow());
-			assertEquals("answer", items.get(1).asEasyInputMessage().content().asTextInput());
-		}
-
-		@Test
-		@DisplayName("empty assistant message is sent as an empty text message")
-		void emptyAssistantMessage()
-		{
-			List<ResponseInputItem> items = inputItems(build(params(), AiMessage.builder().build()));
-			assertEquals(1, items.size());
-			assertEquals("", items.get(0).asEasyInputMessage().content().asTextInput());
-		}
-
-		@Test
-		@DisplayName("tool result with text becomes a function call output")
-		void toolResultText()
-		{
-			ToolExecutionResultMessage m = ToolExecutionResultMessage.from("call_1", "lookup", "42");
-			List<ResponseInputItem> items = inputItems(build(params(), m));
-			assertEquals("call_1", items.get(0).asFunctionCallOutput().callId().orElse(null));
-			assertEquals("42", items.get(0).asFunctionCallOutput().output().asString());
-		}
-
-		@Test
-		@DisplayName("tool result with text and image becomes an output item list")
-		void toolResultMultiContent()
-		{
-			ToolExecutionResultMessage m = ToolExecutionResultMessage.builder().id("call_1").toolName("lookup")
-				.contents(TextContent.from("caption"), ImageContent.from("https://example.com/a.png")).build();
-			List<ResponseInputItem> items = inputItems(build(params(), m));
-			assertEquals(2, items.get(0).asFunctionCallOutput().output().asResponseFunctionCallOutputItemList().size());
-		}
-
-		@Test
-		@DisplayName("tool result with a pdf is rejected")
-		void toolResultUnsupportedContent()
-		{
-			ToolExecutionResultMessage m = ToolExecutionResultMessage.builder().id("call_1").toolName("lookup")
-				.contents(TextContent.from("caption"), PdfFileContent.from(URI.create("https://example.com/a.pdf"))).build();
-			assertThrows(UnsupportedFeatureException.class, () -> build(params(), m));
-		}
-
-		@Test
-		@DisplayName("user image by url and by base64")
-		void userImages()
-		{
-			ResponseCreateParams byUrl = build(params(), UserMessage.from(ImageContent.from("https://example.com/a.png")));
-			assertEquals("https://example.com/a.png", userContents(byUrl).get(0).asInputImage().imageUrl().orElseThrow());
-
-			Image base64 = Image.builder().base64Data("QUJD").mimeType("image/png").build();
-			ResponseCreateParams byData = build(params(), UserMessage.from(ImageContent.from(base64)));
-			assertEquals("data:image/png;base64,QUJD", userContents(byData).get(0).asInputImage().imageUrl().orElseThrow());
-		}
-
-		@Test
-		@DisplayName("user image without mime type defaults to image/jpeg")
-		void userImageDefaultMime()
-		{
-			Image base64 = Image.builder().base64Data("QUJD").build();
-			ResponseCreateParams p = build(params(), UserMessage.from(ImageContent.from(base64)));
-			assertEquals("data:image/jpeg;base64,QUJD", userContents(p).get(0).asInputImage().imageUrl().orElseThrow());
-		}
-
-		@ParameterizedTest
-		@CsvSource({ "LOW", "HIGH", "AUTO" })
-		@DisplayName("image detail levels are mapped")
-		void imageDetail(String level)
-		{
-			ResponseCreateParams p = build(params(),
-				UserMessage.from(ImageContent.from("https://example.com/a.png", ImageContent.DetailLevel.valueOf(level))));
-			assertEquals(level, userContents(p).get(0).asInputImage().detail().asString().toUpperCase());
-		}
-
-		@Test
-		@DisplayName("PDF with an openai-file:// marker is sent as file_id (the vendored patch)")
-		void pdfFileId()
-		{
-			ResponseCreateParams p = build(params(), UserMessage.from(PdfFileContent.from(URI.create("openai-file://file-abc123"))));
-			var file = userContents(p).get(0).asInputFile();
-			assertEquals(Optional.of("file-abc123"), file.fileId());
-			assertTrue(file.fileUrl().isEmpty());
-			assertTrue(file.fileData().isEmpty());
-		}
-
-		@Test
-		@DisplayName("PDF with a normal url is sent as file_url")
-		void pdfUrl()
-		{
-			ResponseCreateParams p = build(params(), UserMessage.from(PdfFileContent.from(URI.create("https://example.com/a.pdf"))));
-			var file = userContents(p).get(0).asInputFile();
-			assertEquals(Optional.of("https://example.com/a.pdf"), file.fileUrl());
-			assertTrue(file.fileId().isEmpty());
-		}
-
-		@Test
-		@DisplayName("PDF with base64 data is inlined as file_data")
-		void pdfBase64()
-		{
-			PdfFile pdf = PdfFile.builder().base64Data("QUJD").mimeType("application/pdf").build();
-			ResponseCreateParams p = build(params(), UserMessage.from(PdfFileContent.from(pdf)));
-			var file = userContents(p).get(0).asInputFile();
-			assertEquals(Optional.of("data:application/pdf;base64,QUJD"), file.fileData());
-			assertEquals(Optional.of("document.pdf"), file.filename());
-			assertTrue(file.fileId().isEmpty());
-		}
-
-		@Test
-		@DisplayName("tool specifications become function tools; tool choice only with tools")
-		void tools()
-		{
-			ToolSpecification spec = ToolSpecification.builder().name("lookup").description("Look something up")
-				.parameters(JsonObjectSchema.builder().addStringProperty("q").required("q").build()).build();
-
-			ResponseCreateParams withTools = build(paramsBuilder().toolSpecifications(List.of(spec))
-				.toolChoice(dev.langchain4j.model.chat.request.ToolChoice.REQUIRED).build(), UserMessage.from("hi"));
-			assertEquals(1, withTools.tools().orElseThrow().size());
-			var fn = withTools.tools().get().get(0).asFunction();
-			assertEquals("lookup", fn.name());
-			assertEquals(Optional.of(false), fn.strict());
-			assertTrue(withTools.toolChoice().isPresent());
-
-			ResponseCreateParams noTools = build(paramsBuilder().toolChoice(dev.langchain4j.model.chat.request.ToolChoice.REQUIRED).build(),
-				UserMessage.from("hi"));
-			assertTrue(noTools.toolChoice().isEmpty());
-		}
-
-		@Test
-		@DisplayName("strict tools are marked strict, also without parameters")
-		void strictTools()
-		{
-			ToolSpecification noParams = ToolSpecification.builder().name("ping").description("ping").build();
-			ResponseCreateParams p = build(paramsBuilder().toolSpecifications(List.of(noParams)).strictTools(true).build(), UserMessage.from("hi"));
-			var fn = p.tools().orElseThrow().get(0).asFunction();
-			assertEquals(Optional.of(true), fn.strict());
-			assertTrue(fn.parameters().isPresent());
-		}
-
-		@Test
-		@DisplayName("JSON response format without schema is a json_object config")
-		void jsonObjectFormat()
-		{
-			ResponseCreateParams p = build(paramsBuilder().responseFormat(ResponseFormat.JSON).build(), UserMessage.from("hi"));
-			assertTrue(p.text().orElseThrow().format().orElseThrow().isJsonObject());
-		}
-
-		@Test
-		@DisplayName("JSON response format with schema is a json_schema config")
-		void jsonSchemaFormat()
-		{
-			JsonSchema schema = JsonSchema.builder().name("Person")
-				.rootElement(JsonObjectSchema.builder().addStringProperty("name").required("name").build()).build();
-			ResponseFormat format = ResponseFormat.builder().type(ResponseFormatType.JSON).jsonSchema(schema).build();
-			ResponseCreateParams p = build(paramsBuilder().responseFormat(format).strictJsonSchema(true).build(), UserMessage.from("hi"));
-			var config = p.text().orElseThrow().format().orElseThrow().asJsonSchema();
-			assertEquals("Person", config.name());
-			assertEquals(Optional.of(true), config.strict());
-		}
-
-		@Test
-		@DisplayName("JSON schema with a non-object root is rejected")
-		void jsonSchemaBadRoot()
-		{
-			JsonSchema schema = JsonSchema.builder().name("Bad").rootElement(JsonStringSchema.builder().build()).build();
-			ResponseFormat format = ResponseFormat.builder().type(ResponseFormatType.JSON).jsonSchema(schema).build();
-			assertThrows(IllegalArgumentException.class, () -> build(paramsBuilder().responseFormat(format).build(), UserMessage.from("hi")));
-		}
-
-		@Test
-		@DisplayName("TEXT response format adds no text config")
-		void textFormat()
-		{
-			ResponseCreateParams p = build(paramsBuilder().responseFormat(ResponseFormat.TEXT).build(), UserMessage.from("hi"));
-			assertTrue(p.text().isEmpty());
 		}
 	}
 
@@ -1096,15 +646,8 @@ class OpenAiFilesResponsesStreamingChatModelTest
 		@DisplayName("incomplete response completes normally with finish reason LENGTH")
 		void incomplete()
 		{
-			com.openai.models.responses.Response incompleteResponse = response(ResponseStatus.INCOMPLETE, null);
-			ResponseIncompleteEvent e = mock(ResponseIncompleteEvent.class);
-			when(e.response()).thenReturn(incompleteResponse);
-			ResponseStreamEvent ev = mock(ResponseStreamEvent.class);
-			when(ev.isIncomplete()).thenReturn(true);
-			when(ev.asIncomplete()).thenReturn(e);
-
 			RecordingHandler recorder = new RecordingHandler();
-			streamEvents(recorder, textDelta("partial"), ev);
+			streamEvents(recorder, textDelta("partial"), incompleteEvent(response(ResponseStatus.INCOMPLETE, null)));
 
 			ChatResponse r = recorder.response.getNow(null);
 			assertNotNull(r);
@@ -1219,6 +762,481 @@ class OpenAiFilesResponsesStreamingChatModelTest
 
 			assertFalse(recorder.error.isDone());
 			assertFalse(recorder.response.isDone());
+		}
+
+		// ---- request validation (before anything is sent)
+
+		private void assertRejected(ChatRequestParameters parameters)
+		{
+			ChatRequest bad = ChatRequest.builder().messages(UserMessage.from("hi")).parameters(parameters).build();
+			assertThrows(UnsupportedFeatureException.class, () -> model.doChat(bad, new RecordingHandler()));
+			verify(responses, never()).createStreaming(any(ResponseCreateParams.class));
+		}
+
+		@Test
+		@DisplayName("frequencyPenalty is rejected")
+		void frequencyPenaltyRejected()
+		{
+			assertRejected(DefaultChatRequestParameters.builder().modelName("gpt-5").frequencyPenalty(0.1).build());
+		}
+
+		@Test
+		@DisplayName("presencePenalty is rejected")
+		void presencePenaltyRejected()
+		{
+			assertRejected(DefaultChatRequestParameters.builder().modelName("gpt-5").presencePenalty(0.1).build());
+		}
+
+		@Test
+		@DisplayName("stop sequences are rejected")
+		void stopSequencesRejected()
+		{
+			assertRejected(DefaultChatRequestParameters.builder().modelName("gpt-5").stopSequences(List.of("x")).build());
+		}
+
+		@Test
+		@DisplayName("an empty list of stop sequences is accepted")
+		void emptyStopSequencesAccepted()
+		{
+			ChatRequest request = ChatRequest.builder().messages(UserMessage.from("hi"))
+				.parameters(paramsBuilder().stopSequences(List.of()).build()).build();
+			when(responses.createStreaming(any(ResponseCreateParams.class))).thenReturn(stream);
+			when(stream.stream()).thenAnswer(i -> Stream.empty());
+
+			assertDoesNotThrow(() -> model.doChat(request, new RecordingHandler()));
+			verify(responses).createStreaming(any(ResponseCreateParams.class));
+		}
+
+		// ---- what the final response is turned into
+
+		/** Streams a single completed event and returns what the handler got as the complete response. */
+		private ChatResponse complete(com.openai.models.responses.Response response)
+		{
+			RecordingHandler recorder = new RecordingHandler();
+			streamEvents(recorder, completed(response));
+			return recorder.response.getNow(null);
+		}
+
+		private ChatResponse completeWithOutput(ResponseOutputItem... items)
+		{
+			com.openai.models.responses.Response r = response(ResponseStatus.COMPLETED, null);
+			when(r.output()).thenReturn(List.of(items));
+			return complete(r);
+		}
+
+		private static ResponseStreamEvent incompleteEvent(com.openai.models.responses.Response incompleteResponse)
+		{
+			ResponseIncompleteEvent e = mock(ResponseIncompleteEvent.class);
+			when(e.response()).thenReturn(incompleteResponse);
+			ResponseStreamEvent ev = mock(ResponseStreamEvent.class);
+			when(ev.isIncomplete()).thenReturn(true);
+			when(ev.asIncomplete()).thenReturn(e);
+			return ev;
+		}
+
+		@Test
+		@DisplayName("a failed status ends with finish reason OTHER")
+		void failedStatusIsOther()
+		{
+			assertEquals(FinishReason.OTHER, complete(response(ResponseStatus.FAILED, null)).finishReason());
+		}
+
+		@Test
+		@DisplayName("an unknown status ends with finish reason OTHER")
+		void unknownStatusIsOther()
+		{
+			assertEquals(FinishReason.OTHER, complete(response(ResponseStatus.of("whatever"), null)).finishReason());
+		}
+
+		@Test
+		@DisplayName("a response without a status has no finish reason")
+		void noStatusNoFinishReason()
+		{
+			assertNull(complete(response(null, null)).finishReason());
+		}
+
+		@Test
+		@DisplayName("an incomplete response because of the content filter ends with finish reason CONTENT_FILTER")
+		void incompleteByContentFilter()
+		{
+			com.openai.models.responses.Response filtered = response(ResponseStatus.INCOMPLETE, null);
+			when(filtered.incompleteDetails()).thenReturn(Optional.of(com.openai.models.responses.Response.IncompleteDetails.builder()
+				.reason(com.openai.models.responses.Response.IncompleteDetails.Reason.CONTENT_FILTER).build()));
+
+			RecordingHandler recorder = new RecordingHandler();
+			streamEvents(recorder, incompleteEvent(filtered));
+
+			assertEquals(FinishReason.CONTENT_FILTER, recorder.response.getNow(null).finishReason());
+		}
+
+		@Test
+		@DisplayName("the reasoning summary becomes the thinking of the message")
+		void reasoningSummaryBecomesThinking()
+		{
+			assertEquals("thought", completeWithOutput(reasoningItem("thought", null)).aiMessage().thinking());
+		}
+
+		// the attribute key is persisted by callers with the chat history: it is part of the contract, not an internal name
+		@Test
+		@DisplayName("encrypted reasoning is kept as an attribute of the message")
+		void encryptedReasoningIsKept()
+		{
+			assertEquals("enc", completeWithOutput(reasoningItem("t", "enc")).aiMessage().attribute("encrypted_reasoning", String.class));
+		}
+
+		@Test
+		@DisplayName("without encrypted reasoning the message has no such attribute")
+		void noEncryptedReasoning()
+		{
+			assertNull(completeWithOutput(reasoningItem("t", null)).aiMessage().attribute("encrypted_reasoning", String.class));
+		}
+
+		@Test
+		@DisplayName("an empty encrypted reasoning is dropped")
+		void emptyEncryptedReasoningIsDropped()
+		{
+			assertNull(completeWithOutput(reasoningItem("t", "")).aiMessage().attribute("encrypted_reasoning", String.class));
+		}
+
+		@Test
+		@DisplayName("a refusal in the response is reported as ContentFilteredException and no response is completed")
+		void refusalIsReported() throws Exception
+		{
+			ResponseOutputItem refusal = ResponseOutputItem.ofMessage(ResponseOutputMessage.builder()
+				.id("msg_2")
+				.addContent(ResponseOutputRefusal.builder().refusal("I cannot help with that").build())
+				.status(ResponseOutputMessage.Status.COMPLETED)
+				.build());
+			com.openai.models.responses.Response r = response(ResponseStatus.COMPLETED, null);
+			when(r.output()).thenReturn(List.of(refusal));
+
+			RecordingHandler recorder = new RecordingHandler();
+			streamEvents(recorder, completed(r));
+
+			assertInstanceOf(ContentFilteredException.class, recorder.error.get(5, TimeUnit.SECONDS));
+			assertFalse(recorder.response.isDone());
+		}
+
+		@Test
+		@DisplayName("token usage of the response is mapped with its input and output details")
+		void tokenUsageIsMapped()
+		{
+			ChatResponse r = complete(response(ResponseStatus.COMPLETED, usage(10, 20, 30, 4, 5)));
+
+			OpenAiOfficialTokenUsage tokenUsage = assertInstanceOf(OpenAiOfficialTokenUsage.class, r.tokenUsage());
+			assertEquals(10, tokenUsage.inputTokenCount());
+			assertEquals(20, tokenUsage.outputTokenCount());
+			assertEquals(30, tokenUsage.totalTokenCount());
+			assertEquals(4, tokenUsage.inputTokensDetails().cachedTokens());
+			assertEquals(5, tokenUsage.outputTokensDetails().reasoningTokens());
+		}
+
+		@Test
+		@DisplayName("a response without usage has no token usage")
+		void noUsageNoTokenUsage()
+		{
+			assertNull(complete(response(ResponseStatus.COMPLETED, null)).tokenUsage());
+		}
+
+		// ---- the request that is sent to the client
+
+		/** Runs doChat with the given parameters and messages and returns the request that reached the client. */
+		private ResponseCreateParams build(OpenAiOfficialResponsesChatRequestParameters parameters, ChatMessage... messages)
+		{
+			when(responses.createStreaming(any(ResponseCreateParams.class))).thenReturn(stream);
+			when(stream.stream()).thenAnswer(i -> Stream.empty());
+			model.doChat(request(parameters, messages), new RecordingHandler());
+			var captor = org.mockito.ArgumentCaptor.forClass(ResponseCreateParams.class);
+			verify(responses, org.mockito.Mockito.atLeastOnce()).createStreaming(captor.capture());
+			return captor.getValue();
+		}
+
+		/** Runs doChat with parameters or messages that cannot be turned into a request and returns the error the handler got. */
+		private Throwable requestError(OpenAiOfficialResponsesChatRequestParameters parameters, ChatMessage... messages)
+		{
+			RecordingHandler recorder = new RecordingHandler();
+			model.doChat(request(parameters, messages), recorder);
+			return recorder.error.getNow(null);
+		}
+
+		@Nested
+		@DisplayName("request sent to the client")
+		class RequestParamsTests
+		{
+			@Test
+			@DisplayName("maps model, store and sampling options")
+			void basicOptions()
+			{
+				ResponseCreateParams p = build(paramsBuilder().store(true).temperature(0.2).topP(0.8).maxOutputTokens(500).maxToolCalls(3)
+					.parallelToolCalls(false).previousResponseId("resp_0").topLogprobs(2).truncation("auto").serviceTier("priority")
+					.safetyIdentifier("user-1").promptCacheKey("key").build(), UserMessage.from("hi"));
+
+				assertEquals("gpt-5", p.model().orElseThrow().asChat().asString());
+				assertEquals(Optional.of(true), p.store());
+				assertEquals(Optional.of(0.2), p.temperature());
+				assertEquals(Optional.of(0.8), p.topP());
+				assertEquals(Optional.of(500L), p.maxOutputTokens());
+				assertEquals(Optional.of(3L), p.maxToolCalls());
+				assertEquals(Optional.of(false), p.parallelToolCalls());
+				assertEquals(Optional.of("resp_0"), p.previousResponseId());
+				assertEquals(Optional.of(2L), p.topLogprobs());
+				assertTrue(p.truncation().isPresent());
+				assertTrue(p.serviceTier().isPresent());
+				assertEquals(Optional.of("user-1"), p.safetyIdentifier());
+				assertEquals(Optional.of("key"), p.promptCacheKey());
+			}
+
+			@Test
+			@DisplayName("optional fields stay unset when not configured")
+			void optionalFieldsUnset()
+			{
+				ResponseCreateParams p = build(params(), UserMessage.from("hi"));
+				assertTrue(p.temperature().isEmpty());
+				assertTrue(p.topP().isEmpty());
+				assertTrue(p.maxOutputTokens().isEmpty());
+				assertTrue(p.reasoning().isEmpty());
+				assertTrue(p.text().isEmpty());
+				assertTrue(p.tools().isEmpty() || p.tools().get().isEmpty());
+			}
+
+			@Test
+			@DisplayName("include, reasoning, stream options and prompt cache retention")
+			void includeReasoningAndStreamOptions()
+			{
+				ResponseCreateParams p = build(paramsBuilder().include(List.of("reasoning.encrypted_content")).reasoningEffort(ReasoningEffort.LOW)
+					.streamIncludeObfuscation(false).promptCacheRetention("24h").build(), UserMessage.from("hi"));
+
+				assertEquals(1, p.include().orElseThrow().size());
+				assertEquals("reasoning.encrypted_content", p.include().get().get(0).asString());
+				assertEquals(ReasoningEffort.LOW, p.reasoning().orElseThrow().effort().orElseThrow());
+				assertEquals(Optional.of(false), p.streamOptions().orElseThrow().includeObfuscation());
+				assertNotNull(p._additionalBodyProperties().get("prompt_cache_retention"));
+			}
+
+			@Test
+			@DisplayName("empty include list is ignored")
+			void emptyIncludeIgnored()
+			{
+				ResponseCreateParams p = build(paramsBuilder().include(List.of()).build(), UserMessage.from("hi"));
+				assertTrue(p.include().isEmpty());
+			}
+
+			@Test
+			@DisplayName("text verbosity creates a text config")
+			void textVerbosity()
+			{
+				ResponseCreateParams p = build(paramsBuilder().textVerbosity("low").build(), UserMessage.from("hi"));
+				assertTrue(p.text().orElseThrow().verbosity().isPresent());
+			}
+
+			@Test
+			@DisplayName("system, user and assistant messages become easy input messages")
+			void textMessages()
+			{
+				ResponseCreateParams p = build(params(), SystemMessage.from("be nice"), UserMessage.from("hi"), AiMessage.from("hello"));
+				List<ResponseInputItem> items = inputItems(p);
+				assertEquals(3, items.size());
+				assertEquals("be nice", items.get(0).asEasyInputMessage().content().asTextInput());
+				assertEquals(com.openai.models.responses.EasyInputMessage.Role.SYSTEM, items.get(0).asEasyInputMessage().role());
+				assertEquals(com.openai.models.responses.EasyInputMessage.Role.USER, items.get(1).asEasyInputMessage().role());
+				assertEquals("hello", items.get(2).asEasyInputMessage().content().asTextInput());
+				assertEquals(com.openai.models.responses.EasyInputMessage.Role.ASSISTANT, items.get(2).asEasyInputMessage().role());
+			}
+
+			@Test
+			@DisplayName("assistant message with tool calls becomes function call items")
+			void assistantToolCalls()
+			{
+				AiMessage ai = AiMessage.from(ToolExecutionRequest.builder().id("call_1").name("lookup").arguments("{}").build());
+				List<ResponseInputItem> items = inputItems(build(params(), ai));
+				assertEquals(1, items.size());
+				assertEquals("call_1", items.get(0).asFunctionCall().callId());
+				assertEquals("lookup", items.get(0).asFunctionCall().name());
+			}
+
+			@Test
+			@DisplayName("assistant message with encrypted reasoning is preceded by a reasoning item")
+			void assistantWithEncryptedReasoning()
+			{
+				AiMessage ai = AiMessage.builder().text("answer").thinking("why")
+					.attributes(Map.of("encrypted_reasoning", "enc")).build();
+				List<ResponseInputItem> items = inputItems(build(params(), ai));
+				assertEquals(2, items.size());
+				assertTrue(items.get(0).isReasoning());
+				assertEquals("enc", items.get(0).asReasoning().encryptedContent().orElseThrow());
+				assertEquals("answer", items.get(1).asEasyInputMessage().content().asTextInput());
+			}
+
+			@Test
+			@DisplayName("empty assistant message is sent as an empty text message")
+			void emptyAssistantMessage()
+			{
+				List<ResponseInputItem> items = inputItems(build(params(), AiMessage.builder().build()));
+				assertEquals(1, items.size());
+				assertEquals("", items.get(0).asEasyInputMessage().content().asTextInput());
+			}
+
+			@Test
+			@DisplayName("tool result with text becomes a function call output")
+			void toolResultText()
+			{
+				ToolExecutionResultMessage m = ToolExecutionResultMessage.from("call_1", "lookup", "42");
+				List<ResponseInputItem> items = inputItems(build(params(), m));
+				assertEquals("call_1", items.get(0).asFunctionCallOutput().callId().orElse(null));
+				assertEquals("42", items.get(0).asFunctionCallOutput().output().asString());
+			}
+
+			@Test
+			@DisplayName("tool result with text and image becomes an output item list")
+			void toolResultMultiContent()
+			{
+				ToolExecutionResultMessage m = ToolExecutionResultMessage.builder().id("call_1").toolName("lookup")
+					.contents(TextContent.from("caption"), ImageContent.from("https://example.com/a.png")).build();
+				List<ResponseInputItem> items = inputItems(build(params(), m));
+				assertEquals(2, items.get(0).asFunctionCallOutput().output().asResponseFunctionCallOutputItemList().size());
+			}
+
+			@Test
+			@DisplayName("tool result with a pdf is rejected")
+			void toolResultUnsupportedContent()
+			{
+				ToolExecutionResultMessage m = ToolExecutionResultMessage.builder().id("call_1").toolName("lookup")
+					.contents(TextContent.from("caption"), PdfFileContent.from(URI.create("https://example.com/a.pdf"))).build();
+				assertInstanceOf(UnsupportedFeatureException.class, requestError(params(), m));
+			}
+
+			@Test
+			@DisplayName("user image by url and by base64")
+			void userImages()
+			{
+				ResponseCreateParams byUrl = build(params(), UserMessage.from(ImageContent.from("https://example.com/a.png")));
+				assertEquals("https://example.com/a.png", userContents(byUrl).get(0).asInputImage().imageUrl().orElseThrow());
+
+				Image base64 = Image.builder().base64Data("QUJD").mimeType("image/png").build();
+				ResponseCreateParams byData = build(params(), UserMessage.from(ImageContent.from(base64)));
+				assertEquals("data:image/png;base64,QUJD", userContents(byData).get(0).asInputImage().imageUrl().orElseThrow());
+			}
+
+			@Test
+			@DisplayName("user image without mime type defaults to image/jpeg")
+			void userImageDefaultMime()
+			{
+				Image base64 = Image.builder().base64Data("QUJD").build();
+				ResponseCreateParams p = build(params(), UserMessage.from(ImageContent.from(base64)));
+				assertEquals("data:image/jpeg;base64,QUJD", userContents(p).get(0).asInputImage().imageUrl().orElseThrow());
+			}
+
+			@ParameterizedTest
+			@CsvSource({ "LOW", "HIGH", "AUTO" })
+			@DisplayName("image detail levels are mapped")
+			void imageDetail(String level)
+			{
+				ResponseCreateParams p = build(params(),
+					UserMessage.from(ImageContent.from("https://example.com/a.png", ImageContent.DetailLevel.valueOf(level))));
+				assertEquals(level, userContents(p).get(0).asInputImage().detail().asString().toUpperCase());
+			}
+
+			@Test
+			@DisplayName("PDF with an openai-file:// marker is sent as file_id (the vendored patch)")
+			void pdfFileId()
+			{
+				ResponseCreateParams p = build(params(), UserMessage.from(PdfFileContent.from(URI.create("openai-file://file-abc123"))));
+				var file = userContents(p).get(0).asInputFile();
+				assertEquals(Optional.of("file-abc123"), file.fileId());
+				assertTrue(file.fileUrl().isEmpty());
+				assertTrue(file.fileData().isEmpty());
+			}
+
+			@Test
+			@DisplayName("PDF with a normal url is sent as file_url")
+			void pdfUrl()
+			{
+				ResponseCreateParams p = build(params(), UserMessage.from(PdfFileContent.from(URI.create("https://example.com/a.pdf"))));
+				var file = userContents(p).get(0).asInputFile();
+				assertEquals(Optional.of("https://example.com/a.pdf"), file.fileUrl());
+				assertTrue(file.fileId().isEmpty());
+			}
+
+			@Test
+			@DisplayName("PDF with base64 data is inlined as file_data")
+			void pdfBase64()
+			{
+				PdfFile pdf = PdfFile.builder().base64Data("QUJD").mimeType("application/pdf").build();
+				ResponseCreateParams p = build(params(), UserMessage.from(PdfFileContent.from(pdf)));
+				var file = userContents(p).get(0).asInputFile();
+				assertEquals(Optional.of("data:application/pdf;base64,QUJD"), file.fileData());
+				assertEquals(Optional.of("document.pdf"), file.filename());
+				assertTrue(file.fileId().isEmpty());
+			}
+
+			@Test
+			@DisplayName("tool specifications become function tools; tool choice only with tools")
+			void tools()
+			{
+				ToolSpecification spec = ToolSpecification.builder().name("lookup").description("Look something up")
+					.parameters(JsonObjectSchema.builder().addStringProperty("q").required("q").build()).build();
+
+				ResponseCreateParams withTools = build(paramsBuilder().toolSpecifications(List.of(spec))
+					.toolChoice(dev.langchain4j.model.chat.request.ToolChoice.REQUIRED).build(), UserMessage.from("hi"));
+				assertEquals(1, withTools.tools().orElseThrow().size());
+				var fn = withTools.tools().get().get(0).asFunction();
+				assertEquals("lookup", fn.name());
+				assertEquals(Optional.of(false), fn.strict());
+				assertTrue(withTools.toolChoice().isPresent());
+
+				ResponseCreateParams noTools = build(paramsBuilder().toolChoice(dev.langchain4j.model.chat.request.ToolChoice.REQUIRED).build(),
+					UserMessage.from("hi"));
+				assertTrue(noTools.toolChoice().isEmpty());
+			}
+
+			@Test
+			@DisplayName("strict tools are marked strict, also without parameters")
+			void strictTools()
+			{
+				ToolSpecification noParams = ToolSpecification.builder().name("ping").description("ping").build();
+				ResponseCreateParams p = build(paramsBuilder().toolSpecifications(List.of(noParams)).strictTools(true).build(), UserMessage.from("hi"));
+				var fn = p.tools().orElseThrow().get(0).asFunction();
+				assertEquals(Optional.of(true), fn.strict());
+				assertTrue(fn.parameters().isPresent());
+			}
+
+			@Test
+			@DisplayName("JSON response format without schema is a json_object config")
+			void jsonObjectFormat()
+			{
+				ResponseCreateParams p = build(paramsBuilder().responseFormat(ResponseFormat.JSON).build(), UserMessage.from("hi"));
+				assertTrue(p.text().orElseThrow().format().orElseThrow().isJsonObject());
+			}
+
+			@Test
+			@DisplayName("JSON response format with schema is a json_schema config")
+			void jsonSchemaFormat()
+			{
+				JsonSchema schema = JsonSchema.builder().name("Person")
+					.rootElement(JsonObjectSchema.builder().addStringProperty("name").required("name").build()).build();
+				ResponseFormat format = ResponseFormat.builder().type(ResponseFormatType.JSON).jsonSchema(schema).build();
+				ResponseCreateParams p = build(paramsBuilder().responseFormat(format).strictJsonSchema(true).build(), UserMessage.from("hi"));
+				var config = p.text().orElseThrow().format().orElseThrow().asJsonSchema();
+				assertEquals("Person", config.name());
+				assertEquals(Optional.of(true), config.strict());
+			}
+
+			@Test
+			@DisplayName("JSON schema with a non-object root is rejected")
+			void jsonSchemaBadRoot()
+			{
+				JsonSchema schema = JsonSchema.builder().name("Bad").rootElement(JsonStringSchema.builder().build()).build();
+				ResponseFormat format = ResponseFormat.builder().type(ResponseFormatType.JSON).jsonSchema(schema).build();
+				assertInstanceOf(IllegalArgumentException.class, requestError(paramsBuilder().responseFormat(format).build(), UserMessage.from("hi")));
+			}
+
+			@Test
+			@DisplayName("TEXT response format adds no text config")
+			void textFormat()
+			{
+				ResponseCreateParams p = build(paramsBuilder().responseFormat(ResponseFormat.TEXT).build(), UserMessage.from("hi"));
+				assertTrue(p.text().isEmpty());
+			}
 		}
 	}
 }

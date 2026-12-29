@@ -133,7 +133,7 @@ public class OpenAiFilesResponsesStreamingChatModel implements StreamingChatMode
 	private static final Logger logger = LoggerFactory.getLogger(OpenAiFilesResponsesStreamingChatModel.class);
 	private static final String PROMPT_CACHE_RETENTION_FIELD = "prompt_cache_retention";
 	// do not change, will break backward compatibility!
-	static final String ENCRYPTED_REASONING_KEY = "encrypted_reasoning";
+	private static final String ENCRYPTED_REASONING_KEY = "encrypted_reasoning";
 
 	private final OpenAIClient client;
 	private final Executor executor;
@@ -311,7 +311,7 @@ public class OpenAiFilesResponsesStreamingChatModel implements StreamingChatMode
 		return Set.of(Capability.RESPONSE_FORMAT_JSON_SCHEMA);
 	}
 
-	static String extractReasoningSummary(com.openai.models.responses.Response response)
+	private static String extractReasoningSummary(com.openai.models.responses.Response response)
 	{
 		StringBuilder summaryBuilder = new StringBuilder();
 		for (ResponseOutputItem item : response.output())
@@ -327,7 +327,7 @@ public class OpenAiFilesResponsesStreamingChatModel implements StreamingChatMode
 		return summaryBuilder.isEmpty() ? null : summaryBuilder.toString();
 	}
 
-	static String extractEncryptedReasoning(com.openai.models.responses.Response response)
+	private static String extractEncryptedReasoning(com.openai.models.responses.Response response)
 	{
 		for (ResponseOutputItem item : response.output())
 		{
@@ -343,43 +343,7 @@ public class OpenAiFilesResponsesStreamingChatModel implements StreamingChatMode
 		return null;
 	}
 
-	static List<ToolExecutionRequest> extractToolExecutionRequests(com.openai.models.responses.Response response)
-	{
-		List<ToolExecutionRequest> requests = new ArrayList<>();
-		for (ResponseOutputItem item : response.output())
-		{
-			if (item.isFunctionCall())
-			{
-				var fn = item.asFunctionCall();
-				requests.add(ToolExecutionRequest.builder()
-					.id(fn.callId())
-					.name(fn.name())
-					.arguments(fn.arguments())
-					.build());
-			}
-		}
-		return requests;
-	}
-
-	static String extractText(com.openai.models.responses.Response response)
-	{
-		StringBuilder textBuilder = new StringBuilder();
-		for (ResponseOutputItem item : response.output())
-		{
-			if (item.isMessage())
-			{
-				item.asMessage().content().forEach(content -> {
-					if (content.isOutputText())
-					{
-						textBuilder.append(content.asOutputText().text());
-					}
-				});
-			}
-		}
-		return textBuilder.isEmpty() ? null : textBuilder.toString();
-	}
-
-	static String extractRefusal(com.openai.models.responses.Response response)
+	private static String extractRefusal(com.openai.models.responses.Response response)
 	{
 		StringBuilder refusalBuilder = new StringBuilder();
 		for (ResponseOutputItem item : response.output())
@@ -397,7 +361,7 @@ public class OpenAiFilesResponsesStreamingChatModel implements StreamingChatMode
 		return refusalBuilder.isEmpty() ? null : refusalBuilder.toString();
 	}
 
-	static AiMessage buildAiMessage(
+	private static AiMessage buildAiMessage(
 		String text, String thinking, List<ToolExecutionRequest> toolExecutionRequests, String encryptedReasoning)
 	{
 		AiMessage.Builder builder = AiMessage.builder().text(text).thinking(thinking).toolExecutionRequests(toolExecutionRequests);
@@ -408,7 +372,7 @@ public class OpenAiFilesResponsesStreamingChatModel implements StreamingChatMode
 		return builder.build();
 	}
 
-	static OpenAiOfficialResponsesChatResponseMetadata buildResponseMetadata(
+	private static OpenAiOfficialResponsesChatResponseMetadata buildResponseMetadata(
 		String responseId,
 		String modelName,
 		com.openai.models.responses.Response response,
@@ -433,7 +397,7 @@ public class OpenAiFilesResponsesStreamingChatModel implements StreamingChatMode
 		return builder.build();
 	}
 
-	static String mapStatusToFinishReason(String status, String incompleteReason, boolean hasToolCalls)
+	private static String mapStatusToFinishReason(String status, String incompleteReason, boolean hasToolCalls)
 	{
 		if (status == null)
 		{
@@ -448,7 +412,7 @@ public class OpenAiFilesResponsesStreamingChatModel implements StreamingChatMode
 		};
 	}
 
-	static String extractIncompleteReason(com.openai.models.responses.Response response)
+	private static String extractIncompleteReason(com.openai.models.responses.Response response)
 	{
 		return response.incompleteDetails()
 			.flatMap(com.openai.models.responses.Response.IncompleteDetails::reason)
@@ -456,7 +420,7 @@ public class OpenAiFilesResponsesStreamingChatModel implements StreamingChatMode
 			.orElse(null);
 	}
 
-	static OpenAiOfficialTokenUsage extractTokenUsage(com.openai.models.responses.Response response)
+	private static OpenAiOfficialTokenUsage extractTokenUsage(com.openai.models.responses.Response response)
 	{
 		return response.usage()
 			.map(usage -> OpenAiOfficialTokenUsage.builder()
@@ -479,7 +443,7 @@ public class OpenAiFilesResponsesStreamingChatModel implements StreamingChatMode
 			.orElse(null);
 	}
 
-	static ResponseCreateParams buildRequestParams(
+	private static ResponseCreateParams buildRequestParams(
 		ChatRequest chatRequest, OpenAiOfficialResponsesChatRequestParameters parameters)
 	{
 		var paramsBuilder = ResponseCreateParams.builder()
@@ -600,7 +564,7 @@ public class OpenAiFilesResponsesStreamingChatModel implements StreamingChatMode
 		return paramsBuilder.build();
 	}
 
-	static void validate(ChatRequestParameters parameters)
+	private static void validate(ChatRequestParameters parameters)
 	{
 		if (parameters.topK() != null)
 		{
