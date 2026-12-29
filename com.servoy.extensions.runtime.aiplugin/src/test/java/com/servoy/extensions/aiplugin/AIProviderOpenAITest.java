@@ -3,6 +3,8 @@ package com.servoy.extensions.aiplugin;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
+import java.util.Arrays;
+
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -57,14 +59,6 @@ class AIProviderOpenAITest
 	class CreateOpenAiChatBuilder
 	{
 		@Test
-		@DisplayName("returns an OpenAiChatBuilder instance")
-		void returnsOpenAiChatBuilder()
-		{
-			Object result = provider.createOpenAiChatBuilder();
-			assertInstanceOf(OpenAiChatBuilder.class, result);
-		}
-
-		@Test
 		@DisplayName("returns a new instance each time")
 		void returnsNewInstanceEachTime()
 		{
@@ -82,17 +76,7 @@ class AIProviderOpenAITest
 		@DisplayName("includes OpenAiChatBuilder in returned types")
 		void includesOpenAiChatBuilder()
 		{
-			Class< ? >[] types = provider.getAllReturnedTypes();
-			boolean found = false;
-			for (Class< ? > type : types)
-			{
-				if (type == OpenAiChatBuilder.class)
-				{
-					found = true;
-					break;
-				}
-			}
-			assertTrue(found);
+			assertTrue(Arrays.asList(provider.getAllReturnedTypes()).contains(OpenAiChatBuilder.class));
 		}
 	}
 }

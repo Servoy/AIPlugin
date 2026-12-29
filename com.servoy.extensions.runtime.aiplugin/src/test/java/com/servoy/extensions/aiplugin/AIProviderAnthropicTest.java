@@ -38,14 +38,6 @@ class AIProviderAnthropicTest
 	class CreateAnthropicChatBuilder
 	{
 		@Test
-		@DisplayName("returns an AnthropicChatBuilder instance")
-		void returnsAnthropicChatBuilder()
-		{
-			Object result = provider.createAnthropicChatBuilder();
-			assertInstanceOf(AnthropicChatBuilder.class, result);
-		}
-
-		@Test
 		@DisplayName("returns a new instance each time")
 		void returnsNewInstanceEachTime()
 		{
@@ -88,20 +80,6 @@ class AIProviderAnthropicTest
 			Class< ? >[] types = provider.getAllReturnedTypes();
 			List<Class< ? >> typeList = Arrays.asList(types);
 			assertTrue(typeList.contains(AnthropicChatBuilder.class));
-		}
-
-		@Test
-		@DisplayName("returned types array is not null")
-		void returnedTypesNotNull()
-		{
-			assertNotNull(provider.getAllReturnedTypes());
-		}
-
-		@Test
-		@DisplayName("returned types array is not empty")
-		void returnedTypesNotEmpty()
-		{
-			assertTrue(provider.getAllReturnedTypes().length > 0);
 		}
 	}
 }

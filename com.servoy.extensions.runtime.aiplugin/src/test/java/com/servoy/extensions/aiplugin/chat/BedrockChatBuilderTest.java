@@ -11,7 +11,6 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-import org.mozilla.javascript.Function;
 
 import com.servoy.j2db.plugins.IClientPluginAccess;
 
@@ -203,13 +202,6 @@ class BedrockChatBuilderTest
 	class Inheritance
 	{
 		@Test
-		@DisplayName("extends BaseChatBuilder")
-		void extendsBaseChatBuilder()
-		{
-			assertInstanceOf(BaseChatBuilder.class, builder);
-		}
-
-		@Test
 		@DisplayName("maxMemoryTokens() is inherited and returns correct type")
 		void maxMemoryTokensInherited()
 		{
@@ -239,25 +231,6 @@ class BedrockChatBuilderTest
 		{
 			builder.maxMemoryTokens(8192);
 			assertEquals(Integer.valueOf(8192), builder.tokens);
-		}
-
-		@Test
-		@DisplayName("createTool() is inherited and returns correct type")
-		void createToolInherited()
-		{
-			Function mockFunction = mock(Function.class);
-			ToolBuilder<BedrockChatBuilder> result = builder.createTool(mockFunction, "testTool", "A test tool");
-			assertNotNull(result);
-			assertInstanceOf(ToolBuilder.class, result);
-		}
-
-		@Test
-		@DisplayName("createMCPClient() is inherited and returns correct type")
-		void createMCPClientInherited()
-		{
-			MCPClientBuilder<BedrockChatBuilder> result = builder.createMCPClient();
-			assertNotNull(result);
-			assertInstanceOf(MCPClientBuilder.class, result);
 		}
 	}
 

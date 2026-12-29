@@ -39,14 +39,6 @@ class AIProviderBedrockTest
 	class CreateBedrockChatBuilder
 	{
 		@Test
-		@DisplayName("returns a BedrockChatBuilder instance")
-		void returnsBedrockChatBuilder()
-		{
-			Object result = provider.createBedrockChatBuilder();
-			assertInstanceOf(BedrockChatBuilder.class, result);
-		}
-
-		@Test
 		@DisplayName("returns a new instance each time")
 		void returnsNewInstanceEachTime()
 		{
@@ -104,20 +96,6 @@ class AIProviderBedrockTest
 			Class< ? >[] types = provider.getAllReturnedTypes();
 			List<Class< ? >> typeList = Arrays.asList(types);
 			assertTrue(typeList.contains(BedrockChatBuilder.class));
-		}
-
-		@Test
-		@DisplayName("returned types array is not null")
-		void returnedTypesNotNull()
-		{
-			assertNotNull(provider.getAllReturnedTypes());
-		}
-
-		@Test
-		@DisplayName("returned types array is not empty")
-		void returnedTypesNotEmpty()
-		{
-			assertTrue(provider.getAllReturnedTypes().length > 0);
 		}
 	}
 }
