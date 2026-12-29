@@ -5,7 +5,6 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.RETURNS_SELF;
 import static org.mockito.Mockito.doAnswer;
@@ -219,7 +218,8 @@ class ChatClientTest
 			}).when(stream).start();
 
 			RuntimeException e = assertThrows(RuntimeException.class, () -> client.chatSync("hi"));
-			assertTrue(e.getCause().getCause() instanceof IllegalStateException);
+			// chatSync wraps the ExecutionException of the future, whose cause is the model error
+			assertInstanceOf(IllegalStateException.class, e.getCause().getCause());
 		}
 	}
 
