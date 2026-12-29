@@ -11,17 +11,22 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mock;
 import org.mockito.ArgumentCaptor;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import com.openai.models.ReasoningEffort;
+import com.servoy.extensions.aiplugin.tools.builtin.ServoyBuiltInTools;
 import com.servoy.j2db.plugins.IClientPluginAccess;
 
 import com.servoy.extensions.aiplugin.chat.openai.OpenAiFilesResponsesStreamingChatModel;
 
+import dev.langchain4j.memory.chat.TokenWindowChatMemory;
 import dev.langchain4j.model.chat.StreamingChatModel;
 import dev.langchain4j.model.openai.OpenAiStreamingChatModel;
+import dev.langchain4j.model.openaiofficial.OpenAiOfficialResponsesChatRequestParameters;
 import dev.langchain4j.service.AiServices;
 
 @ExtendWith(MockitoExtension.class)
@@ -183,66 +188,35 @@ class OpenAiChatBuilderTest
 	class Build
 	{
 		@Test
-		@DisplayName("builds a ChatClient using Responses API when no baseUrl is set")
-		void buildWithResponsesApiNoBaseUrl()
+		@DisplayName("reasoningEffort() reaches the Responses API model")
+		void reasoningEffortIsUsed()
 		{
-			ChatClient client = builder.apiKey("test-key").modelName("gpt-5").build();
-			assertNotNull(client);
+			builder.reasoningEffort("high");
+			OpenAiOfficialResponsesChatRequestParameters parameters = (OpenAiOfficialResponsesChatRequestParameters)builtModel().defaultRequestParameters();
+			assertEquals(ReasoningEffort.of("high"), parameters.reasoningEffort());
 		}
 
 		@Test
-		@DisplayName("builds a ChatClient using Chat Completions when custom baseUrl is set")
-		void buildWithChatCompletionsCustomBaseUrl()
+		@DisplayName("temperature() reaches the Responses API model")
+		void temperatureIsUsedByResponsesApi()
 		{
-			ChatClient client = builder.apiKey("test-key").modelName("gpt-5")
-				.baseUrl("https://ionos.example.com/v1").build();
-			assertNotNull(client);
+			builder.temperature(0.7);
+			assertEquals(Double.valueOf(0.7), builtModel().defaultRequestParameters().temperature());
 		}
 
 		@Test
-		@DisplayName("builds a ChatClient using Responses API when baseUrl is api.openai.com")
-		void buildWithResponsesApiOpenAiBaseUrl()
+		@DisplayName("temperature() reaches the Chat Completions model")
+		void temperatureIsUsedByChatCompletions()
 		{
-			ChatClient client = builder.apiKey("test-key").modelName("gpt-5")
-				.baseUrl("https://api.openai.com/v1").build();
-			assertNotNull(client);
+			builder.useResponsesApi(false).temperature(0.7);
+			assertEquals(Double.valueOf(0.7), builtModel().defaultRequestParameters().temperature());
 		}
 
 		@Test
-		@DisplayName("builds a ChatClient with reasoningEffort when in Responses mode")
-		void buildWithReasoningEffort()
+		@DisplayName("the model name reaches the model")
+		void modelNameIsUsed()
 		{
-			ChatClient client = builder.apiKey("test-key").modelName("gpt-5")
-				.reasoningEffort("high").build();
-			assertNotNull(client);
-		}
-
-		@Test
-		@DisplayName("builds a ChatClient with temperature set")
-		void buildWithTemperature()
-		{
-			ChatClient client = builder.apiKey("test-key").modelName("gpt-5")
-				.temperature(0.7).build();
-			assertNotNull(client);
-		}
-
-		@Test
-		@DisplayName("builds a ChatClient forcing Responses API with custom baseUrl")
-		void buildForcingResponsesApiWithCustomBaseUrl()
-		{
-			ChatClient client = builder.apiKey("test-key").modelName("gpt-5")
-				.baseUrl("https://custom.example.com/v1")
-				.useResponsesApi(true).build();
-			assertNotNull(client);
-		}
-
-		@Test
-		@DisplayName("builds a ChatClient forcing Chat Completions with no baseUrl")
-		void buildForcingChatCompletionsNoBaseUrl()
-		{
-			ChatClient client = builder.apiKey("test-key").modelName("gpt-5")
-				.useResponsesApi(false).build();
-			assertNotNull(client);
+			assertEquals("gpt-5", builtModel().defaultRequestParameters().modelName());
 		}
 	}
 
@@ -250,61 +224,44 @@ class OpenAiChatBuilderTest
 	@DisplayName("Inherited methods")
 	class InheritedMethods
 	{
-		@Test
-		@DisplayName("addSystemMessage succeeds in Responses mode")
-		void addSystemMessageResponsesMode()
+		@ParameterizedTest(name = "useResponsesApi={0}")
+		@ValueSource(booleans = { true, false })
+		@DisplayName("addSystemMessage() sets the system message provider")
+		void addSystemMessageIsUsed(boolean responsesApi)
 		{
-			ChatClient client = builder.apiKey("test-key").modelName("gpt-5")
-				.addSystemMessage("You are a helpful assistant").build();
-			assertNotNull(client);
+			builder.useResponsesApi(responsesApi).addSystemMessage("You are a helpful assistant");
+			builtModel();
+			verify(aiServices).systemMessageProvider(any());
 		}
 
-		@Test
-		@DisplayName("addSystemMessage succeeds in Chat Completions mode")
-		void addSystemMessageChatCompletionsMode()
+		@ParameterizedTest(name = "useResponsesApi={0}")
+		@ValueSource(booleans = { true, false })
+		@DisplayName("maxMemoryTokens() configures a token window memory")
+		void maxMemoryTokensIsUsed(boolean responsesApi)
 		{
-			ChatClient client = builder.apiKey("test-key").modelName("gpt-5")
-				.baseUrl("https://ionos.example.com/v1")
-				.addSystemMessage("You are a helpful assistant").build();
-			assertNotNull(client);
+			builder.useResponsesApi(responsesApi).maxMemoryTokens(1000);
+			builtModel();
+			verify(aiServices).chatMemory(any(TokenWindowChatMemory.class));
 		}
 
-		@Test
-		@DisplayName("maxMemoryTokens succeeds in Responses mode")
-		void maxMemoryTokensResponsesMode()
+		@ParameterizedTest(name = "useResponsesApi={0}")
+		@ValueSource(booleans = { true, false })
+		@DisplayName("without maxMemoryTokens() no memory is configured")
+		void noMemoryByDefault(boolean responsesApi)
 		{
-			ChatClient client = builder.apiKey("test-key").modelName("gpt-5")
-				.maxMemoryTokens(1000).build();
-			assertNotNull(client);
+			builder.useResponsesApi(responsesApi);
+			builtModel();
+			verify(aiServices, never()).chatMemory(any());
 		}
 
-		@Test
-		@DisplayName("maxMemoryTokens succeeds in Chat Completions mode")
-		void maxMemoryTokensChatCompletionsMode()
+		@ParameterizedTest(name = "useResponsesApi={0}")
+		@ValueSource(booleans = { true, false })
+		@DisplayName("useBuiltInTools() registers the built-in Servoy tools")
+		void useBuiltInToolsIsUsed(boolean responsesApi)
 		{
-			ChatClient client = builder.apiKey("test-key").modelName("gpt-5")
-				.baseUrl("https://ionos.example.com/v1")
-				.maxMemoryTokens(1000).build();
-			assertNotNull(client);
-		}
-
-		@Test
-		@DisplayName("useBuiltInTools succeeds in Responses mode")
-		void useBuiltInToolsResponsesMode()
-		{
-			ChatClient client = builder.apiKey("test-key").modelName("gpt-5")
-				.useBuiltInTools(true).build();
-			assertNotNull(client);
-		}
-
-		@Test
-		@DisplayName("useBuiltInTools succeeds in Chat Completions mode")
-		void useBuiltInToolsChatCompletionsMode()
-		{
-			ChatClient client = builder.apiKey("test-key").modelName("gpt-5")
-				.baseUrl("https://ionos.example.com/v1")
-				.useBuiltInTools(true).build();
-			assertNotNull(client);
+			builder.useResponsesApi(responsesApi).useBuiltInTools(true);
+			builtModel();
+			verify(aiServices).tools(isA(ServoyBuiltInTools.class));
 		}
 	}
 

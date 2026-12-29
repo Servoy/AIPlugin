@@ -1,6 +1,8 @@
 package com.servoy.extensions.aiplugin;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
@@ -47,26 +49,28 @@ class AIProviderTest
 	class Builders
 	{
 		@Test
+		@DisplayName("every chat builder factory returns its own builder type")
 		void chatBuilders()
 		{
-			assertNotNull(provider.createGeminiChatBuilder());
-			assertNotNull(provider.createOpenAiChatBuilder());
-			assertNotNull(provider.createAnthropicChatBuilder());
-			assertNotNull(provider.createBedrockChatBuilder());
+			assertInstanceOf(GeminiChatBuilder.class, provider.createGeminiChatBuilder());
+			assertInstanceOf(OpenAiChatBuilder.class, provider.createOpenAiChatBuilder());
+			assertInstanceOf(AnthropicChatBuilder.class, provider.createAnthropicChatBuilder());
+			assertInstanceOf(BedrockChatBuilder.class, provider.createBedrockChatBuilder());
 		}
 
 		@Test
+		@DisplayName("every embedding builder factory returns its own builder type")
 		void embeddingBuilders()
 		{
-			assertNotNull(provider.createGeminiEmbeddingModelBuilder());
-			assertNotNull(provider.createOpenAiEmbeddingModelBuilder());
+			assertInstanceOf(GeminiEmbeddingModelBuilder.class, provider.createGeminiEmbeddingModelBuilder());
+			assertInstanceOf(OpenAiEmbeddingModelBuilder.class, provider.createOpenAiEmbeddingModelBuilder());
 		}
 
 		@Test
 		@DisplayName("each call returns a new builder")
 		void newInstanceEachCall()
 		{
-			assertTrue(provider.createGeminiChatBuilder() != provider.createGeminiChatBuilder());
+			assertNotSame(provider.createGeminiChatBuilder(), provider.createGeminiChatBuilder());
 		}
 	}
 

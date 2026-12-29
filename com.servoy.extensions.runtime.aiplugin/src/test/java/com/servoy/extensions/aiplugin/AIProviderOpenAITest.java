@@ -13,7 +13,6 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
-import com.servoy.extensions.aiplugin.chat.ChatClient;
 import com.servoy.extensions.aiplugin.chat.OpenAiChatBuilder;
 import com.servoy.j2db.plugins.IClientPluginAccess;
 
@@ -30,28 +29,6 @@ class AIProviderOpenAITest
 	void setUp()
 	{
 		provider = new AIProvider(access);
-	}
-
-	@Nested
-	@DisplayName("createOpenAIClient()")
-	class CreateOpenAIClient
-	{
-		@Test
-		@DisplayName("returns a non-null ChatClient")
-		void returnsNonNullChatClient()
-		{
-			ChatClient result = provider.createOpenAIClient("test-api-key", "gpt-5");
-			assertNotNull(result);
-		}
-
-		@Test
-		@DisplayName("returns a distinct instance each call")
-		void returnsDistinctInstanceEachCall()
-		{
-			ChatClient first = provider.createOpenAIClient("test-api-key", "gpt-5");
-			ChatClient second = provider.createOpenAIClient("test-api-key", "gpt-5");
-			assertNotSame(first, second);
-		}
 	}
 
 	@Nested

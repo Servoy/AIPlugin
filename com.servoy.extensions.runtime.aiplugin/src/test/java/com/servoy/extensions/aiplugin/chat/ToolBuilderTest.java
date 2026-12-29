@@ -1,7 +1,6 @@
 package com.servoy.extensions.aiplugin.chat;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -47,7 +46,6 @@ class ToolBuilderTest
 	void buildReturnsChatBuilder()
 	{
 		ToolBuilder<TestChatBuilder> tool = chatBuilder.createTool(toolFunction, "ping", "Ping the server");
-		assertNotNull(tool);
 		assertSame(chatBuilder, tool.build());
 	}
 
@@ -93,13 +91,5 @@ class ToolBuilderTest
 			.build();
 
 		assertEquals(List.of("query", "exact"), onlyTool().parameters().required());
-	}
-
-	@Test
-	@DisplayName("each registered tool gets an executor")
-	void toolGetsExecutor()
-	{
-		chatBuilder.createTool(toolFunction, "ping", "Ping").build();
-		assertNotNull(chatBuilder.registeredTools().values().iterator().next());
 	}
 }

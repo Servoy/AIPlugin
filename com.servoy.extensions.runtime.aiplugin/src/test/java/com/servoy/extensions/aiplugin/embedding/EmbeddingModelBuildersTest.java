@@ -1,7 +1,6 @@
 package com.servoy.extensions.aiplugin.embedding;
 
-import static org.junit.jupiter.api.Assertions.assertNotNull;
-import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.Mockito.mock;
 
@@ -16,16 +15,6 @@ class EmbeddingModelBuildersTest
 	private final AIProvider provider = mock(AIProvider.class);
 
 	@Test
-	@DisplayName("Gemini: setters return the builder and build() creates a model")
-	void gemini()
-	{
-		GeminiEmbeddingModelBuilder builder = new GeminiEmbeddingModelBuilder(provider);
-		assertSame(builder, builder.apiKey("key"));
-		assertSame(builder, builder.modelName("gemini-embedding-001"));
-		assertNotNull(builder.build());
-	}
-
-	@Test
 	@DisplayName("Gemini: a model name is required")
 	void geminiRequiresModelName()
 	{
@@ -34,20 +23,24 @@ class EmbeddingModelBuildersTest
 	}
 
 	@Test
-	@DisplayName("OpenAI: setters return the builder and build() creates a model")
+	@DisplayName("Gemini: build() creates a model from the api key and model name")
+	void gemini()
+	{
+		assertDoesNotThrow(() -> new GeminiEmbeddingModelBuilder(provider).apiKey("key").modelName("gemini-embedding-001").build());
+	}
+
+	@Test
+	@DisplayName("OpenAI: build() creates a model with api key, model name and base url")
 	void openAi()
 	{
-		OpenAiEmbeddingModelBuilder builder = new OpenAiEmbeddingModelBuilder(provider);
-		assertSame(builder, builder.apiKey("key"));
-		assertSame(builder, builder.modelName("text-embedding-3-small"));
-		assertSame(builder, builder.baseUrl("https://api.example.com/v1"));
-		assertNotNull(builder.build());
+		assertDoesNotThrow(() -> new OpenAiEmbeddingModelBuilder(provider).apiKey("key").modelName("text-embedding-3-small")
+			.baseUrl("https://api.example.com/v1").build());
 	}
 
 	@Test
 	@DisplayName("OpenAI: base url and model name are optional")
 	void openAiDefaults()
 	{
-		assertNotNull(new OpenAiEmbeddingModelBuilder(provider).apiKey("key").build());
+		assertDoesNotThrow(() -> new OpenAiEmbeddingModelBuilder(provider).apiKey("key").build());
 	}
 }

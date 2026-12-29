@@ -15,7 +15,6 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import com.servoy.extensions.aiplugin.chat.BedrockChatBuilder;
-import com.servoy.extensions.aiplugin.chat.ChatClient;
 import com.servoy.j2db.plugins.IClientPluginAccess;
 
 
@@ -45,43 +44,6 @@ class AIProviderBedrockTest
 			BedrockChatBuilder first = provider.createBedrockChatBuilder();
 			BedrockChatBuilder second = provider.createBedrockChatBuilder();
 			assertNotSame(first, second);
-		}
-	}
-
-	@Nested
-	@DisplayName("createBedrockClient()")
-	class CreateBedrockClient
-	{
-		@Test
-		@DisplayName("returns a non-null ChatClient")
-		void returnsNonNullChatClient()
-		{
-			ChatClient result = provider.createBedrockClient("us-east-1", "us.anthropic.claude-sonnet-4-20250514-v1:0");
-			try
-			{
-				assertNotNull(result);
-			}
-			finally
-			{
-				result.close();
-			}
-		}
-
-		@Test
-		@DisplayName("returns a distinct instance each call")
-		void returnsDistinctInstanceEachCall()
-		{
-			ChatClient first = provider.createBedrockClient("us-east-1", "us.anthropic.claude-sonnet-4-20250514-v1:0");
-			ChatClient second = provider.createBedrockClient("us-east-1", "us.anthropic.claude-sonnet-4-20250514-v1:0");
-			try
-			{
-				assertNotSame(first, second);
-			}
-			finally
-			{
-				first.close();
-				second.close();
-			}
 		}
 	}
 

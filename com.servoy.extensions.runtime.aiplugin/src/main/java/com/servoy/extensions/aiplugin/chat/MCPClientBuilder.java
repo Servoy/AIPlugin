@@ -51,8 +51,16 @@ public class MCPClientBuilder<T extends BaseChatBuilder<T>>
 
 	public MCPClientBuilder(T chatBuilder)
 	{
+		this(chatBuilder, new DefaultMcpClient.Builder());
+	}
+
+	/**
+	 * Seam: the MCP client builder is handed in, so a test can check which settings reach it.
+	 */
+	MCPClientBuilder(T chatBuilder, Builder mcpClientBuilder)
+	{
 		this.chatBuilder = chatBuilder;
-		mcpClientBuilder = new DefaultMcpClient.Builder();
+		this.mcpClientBuilder = mcpClientBuilder;
 	}
 
 	// should we have a transport builder with the optional args exposed to Servoy scripting as well instead of

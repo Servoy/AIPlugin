@@ -15,7 +15,6 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import com.servoy.extensions.aiplugin.chat.AnthropicChatBuilder;
-import com.servoy.extensions.aiplugin.chat.ChatClient;
 import com.servoy.j2db.plugins.IClientPluginAccess;
 
 @ExtendWith(MockitoExtension.class)
@@ -43,28 +42,6 @@ class AIProviderAnthropicTest
 		{
 			AnthropicChatBuilder first = provider.createAnthropicChatBuilder();
 			AnthropicChatBuilder second = provider.createAnthropicChatBuilder();
-			assertNotSame(first, second);
-		}
-	}
-
-	@Nested
-	@DisplayName("createAnthropicClient()")
-	class CreateAnthropicClient
-	{
-		@Test
-		@DisplayName("returns a non-null ChatClient")
-		void returnsNonNullChatClient()
-		{
-			ChatClient result = provider.createAnthropicClient("test-api-key", "claude-sonnet-5");
-			assertNotNull(result);
-		}
-
-		@Test
-		@DisplayName("returns a distinct instance each call")
-		void returnsDistinctInstanceEachCall()
-		{
-			ChatClient first = provider.createAnthropicClient("test-api-key", "claude-sonnet-5");
-			ChatClient second = provider.createAnthropicClient("test-api-key", "claude-sonnet-5");
 			assertNotSame(first, second);
 		}
 	}

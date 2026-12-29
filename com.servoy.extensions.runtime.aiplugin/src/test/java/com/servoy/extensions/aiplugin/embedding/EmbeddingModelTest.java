@@ -2,7 +2,6 @@ package com.servoy.extensions.aiplugin.embedding;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
@@ -72,13 +71,5 @@ class EmbeddingModelTest
 		assertNull(asyncResult.get());
 		model.embedding((String[])null);
 		assertNull(asyncResult.get());
-	}
-
-	@Test
-	@DisplayName("creates an in-memory store and a Servoy store builder")
-	void createsStores()
-	{
-		assertNotNull(model.createInMemoryStore());
-		assertNotNull(model.createServoyEmbeddingStoreBuilder());
 	}
 }

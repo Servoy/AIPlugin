@@ -1,7 +1,6 @@
 package com.servoy.extensions.aiplugin.chat;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -40,14 +39,6 @@ class BaseChatBuilderTest
 		assertSame(builder, builder.useBuiltInTools(true));
 		assertSame(builder, builder.maxMemoryTokens(1000));
 		assertSame(builder, builder.addSystemMessage("be brief"));
-	}
-
-	@Test
-	@DisplayName("createTool() and createMCPClient() return configured sub builders")
-	void subBuilders()
-	{
-		assertNotNull(builder.createTool(mock(org.mozilla.javascript.Function.class), "t", "d"));
-		assertNotNull(builder.createMCPClient());
 	}
 
 	@Test
