@@ -10,11 +10,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.RETURNS_SELF;
 import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -58,19 +56,12 @@ class GeminiFileStoreTest
 	}
 
 	/**
-	 * Runs the given action with a mocked GeminiFiles so no network call is made. The supplied
-	 * GeminiFiles mock is returned by the (mocked) static builder chain used by the GeminiFileStore
-	 * constructor.
+	 * Runs the given action on a store that uses the given GeminiFiles mock, so no network call is made. The store
+	 * takes the GeminiFiles through its package-private constructor (the seam).
 	 */
-	private static void withMockedGeminiFiles(GeminiFiles geminiFiles, ThrowingConsumer action) throws Exception
+	private static void withStoreOn(GeminiFiles geminiFiles, ThrowingConsumer action) throws Exception
 	{
-		GeminiFiles.Builder builder = mock(GeminiFiles.Builder.class, RETURNS_SELF);
-		when(builder.build()).thenReturn(geminiFiles);
-		try (var mocked = mockStatic(GeminiFiles.class))
-		{
-			mocked.when(GeminiFiles::builder).thenReturn(builder);
-			action.accept(new GeminiFileStore(API_KEY, null));
-		}
+		action.accept(new GeminiFileStore(geminiFiles));
 	}
 
 	@FunctionalInterface
@@ -88,7 +79,7 @@ class GeminiFileStoreTest
 		@DisplayName("returns true for audio/*, video/* and application/pdf")
 		void returnsTrueForUploadableTypes(String contentType) throws Exception
 		{
-			withMockedGeminiFiles(mock(GeminiFiles.class), store -> assertTrue(store.supports(contentType)));
+			withStoreOn(mock(GeminiFiles.class), store -> assertTrue(store.supports(contentType)));
 		}
 
 		@ParameterizedTest
@@ -96,7 +87,7 @@ class GeminiFileStoreTest
 		@DisplayName("returns false for image/*, text/* and other unsupported types")
 		void returnsFalseForUnsupportedTypes(String contentType) throws Exception
 		{
-			withMockedGeminiFiles(mock(GeminiFiles.class), store -> assertFalse(store.supports(contentType)));
+			withStoreOn(mock(GeminiFiles.class), store -> assertFalse(store.supports(contentType)));
 		}
 
 		@ParameterizedTest
@@ -104,7 +95,7 @@ class GeminiFileStoreTest
 		@DisplayName("returns false for null content type")
 		void returnsFalseForNull(String contentType) throws Exception
 		{
-			withMockedGeminiFiles(mock(GeminiFiles.class), store -> assertFalse(store.supports(contentType)));
+			withStoreOn(mock(GeminiFiles.class), store -> assertFalse(store.supports(contentType)));
 		}
 	}
 
@@ -121,7 +112,7 @@ class GeminiFileStoreTest
 			when(geminiFiles.uploadFile(any(), eq("application/pdf"), anyString()))
 				.thenReturn(activeFile("files/pdf123", fileUri));
 
-			withMockedGeminiFiles(geminiFiles, store -> {
+			withStoreOn(geminiFiles, store -> {
 				Content content = store.upload(BYTES, "application/pdf", "doc.pdf");
 				PdfFileContent pdf = assertInstanceOf(PdfFileContent.class, content);
 				assertEquals(URI.create(fileUri), pdf.pdfFile().url());
@@ -138,7 +129,7 @@ class GeminiFileStoreTest
 			when(geminiFiles.uploadFile(any(), eq("audio/mpeg"), anyString()))
 				.thenReturn(activeFile("files/aud123", fileUri));
 
-			withMockedGeminiFiles(geminiFiles, store -> {
+			withStoreOn(geminiFiles, store -> {
 				Content content = store.upload(BYTES, "audio/mpeg", "clip.mp3");
 				AudioContent audio = assertInstanceOf(AudioContent.class, content);
 				assertEquals(URI.create(fileUri), audio.audio().url());
@@ -155,7 +146,7 @@ class GeminiFileStoreTest
 			when(geminiFiles.uploadFile(any(), eq("video/mp4"), anyString()))
 				.thenReturn(activeFile("files/vid123", fileUri));
 
-			withMockedGeminiFiles(geminiFiles, store -> {
+			withStoreOn(geminiFiles, store -> {
 				Content content = store.upload(BYTES, "video/mp4", "clip.mp4");
 				VideoContent video = assertInstanceOf(VideoContent.class, content);
 				assertEquals(URI.create(fileUri), video.video().url());
@@ -171,7 +162,7 @@ class GeminiFileStoreTest
 			when(geminiFiles.uploadFile(any(), eq("application/pdf"), eq("file")))
 				.thenReturn(activeFile("files/x", "gemini://files/x"));
 
-			withMockedGeminiFiles(geminiFiles, store -> {
+			withStoreOn(geminiFiles, store -> {
 				assertNotNull(store.upload(BYTES, "application/pdf", null));
 				verify(geminiFiles).uploadFile(any(), eq("application/pdf"), eq("file"));
 			});
@@ -187,7 +178,7 @@ class GeminiFileStoreTest
 		void imageFallsBack() throws Exception
 		{
 			GeminiFiles geminiFiles = mock(GeminiFiles.class);
-			withMockedGeminiFiles(geminiFiles, store -> {
+			withStoreOn(geminiFiles, store -> {
 				assertNull(store.upload(BYTES, "image/png", "pic.png"));
 				verify(geminiFiles, never()).uploadFile(any(), anyString(), anyString());
 			});
@@ -198,7 +189,7 @@ class GeminiFileStoreTest
 		void textFallsBack() throws Exception
 		{
 			GeminiFiles geminiFiles = mock(GeminiFiles.class);
-			withMockedGeminiFiles(geminiFiles, store -> {
+			withStoreOn(geminiFiles, store -> {
 				assertNull(store.upload(BYTES, "text/plain", "note.txt"));
 				verify(geminiFiles, never()).uploadFile(any(), anyString(), anyString());
 			});
@@ -209,7 +200,7 @@ class GeminiFileStoreTest
 		void nullTypeFallsBack() throws Exception
 		{
 			GeminiFiles geminiFiles = mock(GeminiFiles.class);
-			withMockedGeminiFiles(geminiFiles, store -> {
+			withStoreOn(geminiFiles, store -> {
 				assertNull(store.upload(BYTES, null, "unknown"));
 				verify(geminiFiles, never()).uploadFile(any(), anyString(), anyString());
 			});
@@ -223,7 +214,7 @@ class GeminiFileStoreTest
 			when(geminiFiles.uploadFile(any(), anyString(), anyString()))
 				.thenThrow(new RuntimeException("boom"));
 
-			withMockedGeminiFiles(geminiFiles, store -> assertNull(store.upload(BYTES, "application/pdf", "doc.pdf")));
+			withStoreOn(geminiFiles, store -> assertNull(store.upload(BYTES, "application/pdf", "doc.pdf")));
 		}
 
 		@Test
@@ -235,7 +226,7 @@ class GeminiFileStoreTest
 			GeminiFile failed = file("files/f", "gemini://files/f", "FAILED");
 			when(geminiFiles.uploadFile(any(), anyString(), anyString())).thenReturn(failed);
 
-			withMockedGeminiFiles(geminiFiles, store -> assertNull(store.upload(BYTES, "application/pdf", "doc.pdf")));
+			withStoreOn(geminiFiles, store -> assertNull(store.upload(BYTES, "application/pdf", "doc.pdf")));
 		}
 	}
 
@@ -255,7 +246,7 @@ class GeminiFileStoreTest
 			when(geminiFiles.getMetadata("files/proc"))
 				.thenReturn(activeFile("files/proc", fileUri));
 
-			withMockedGeminiFiles(geminiFiles, store -> {
+			withStoreOn(geminiFiles, store -> {
 				Content content = store.upload(BYTES, "application/pdf", "doc.pdf");
 				assertInstanceOf(PdfFileContent.class, content);
 				verify(geminiFiles, atLeastOnce()).getMetadata("files/proc");
@@ -277,7 +268,7 @@ class GeminiFileStoreTest
 			when(geminiFiles.uploadFile(any(), eq("audio/mpeg"), anyString()))
 				.thenReturn(activeFile("files/two", "gemini://files/two"));
 
-			withMockedGeminiFiles(geminiFiles, store -> {
+			withStoreOn(geminiFiles, store -> {
 				store.upload(BYTES, "application/pdf", "a.pdf");
 				store.upload(BYTES, "audio/mpeg", "b.mp3");
 				store.close();
@@ -295,7 +286,7 @@ class GeminiFileStoreTest
 				.thenReturn(activeFile("files/one", "gemini://files/one"));
 			doThrow(new RuntimeException("delete failed")).when(geminiFiles).deleteFile(anyString());
 
-			withMockedGeminiFiles(geminiFiles, store -> {
+			withStoreOn(geminiFiles, store -> {
 				store.upload(BYTES, "application/pdf", "a.pdf");
 				assertDoesNotThrow(store::close);
 			});
@@ -306,7 +297,7 @@ class GeminiFileStoreTest
 		void noOpWhenEmpty() throws Exception
 		{
 			GeminiFiles geminiFiles = mock(GeminiFiles.class);
-			withMockedGeminiFiles(geminiFiles, store -> {
+			withStoreOn(geminiFiles, store -> {
 				assertDoesNotThrow(store::close);
 				verify(geminiFiles, never()).deleteFile(anyString());
 			});

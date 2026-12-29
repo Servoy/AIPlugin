@@ -175,8 +175,7 @@ public class OpenAiChatBuilder extends BaseChatBuilder<OpenAiChatBuilder> implem
 			apiKey, modelName, baseUrl, temperature, reasoningEffort, tokens, shouldUseResponsesApi());
 	}
 
-	// package-private so that OpenAiChatBuilderTest, in this package, can call it without reflection
-	boolean shouldUseResponsesApi()
+	private boolean shouldUseResponsesApi()
 	{
 		if (Boolean.TRUE.equals(useResponsesApi)) return true;
 		if (Boolean.FALSE.equals(useResponsesApi)) return false;

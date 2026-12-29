@@ -9,14 +9,11 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
-import org.mockito.MockedStatic;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import com.servoy.extensions.aiplugin.chat.ChatClient;
 import com.servoy.extensions.aiplugin.chat.OpenAiChatBuilder;
 import com.servoy.j2db.plugins.IClientPluginAccess;
-
-import com.servoy.extensions.aiplugin.chat.openai.OpenAiFilesResponsesStreamingChatModel;
 
 @ExtendWith(MockitoExtension.class)
 @DisplayName("AIProvider - OpenAI Responses API support")
@@ -52,27 +49,6 @@ class AIProviderOpenAITest
 			ChatClient first = provider.createOpenAIClient("test-api-key", "gpt-5");
 			ChatClient second = provider.createOpenAIClient("test-api-key", "gpt-5");
 			assertNotSame(first, second);
-		}
-
-		@Test
-		@DisplayName("uses OpenAiFilesResponsesStreamingChatModel (Responses API path)")
-		void usesResponsesApiModel()
-		{
-			OpenAiFilesResponsesStreamingChatModel.Builder mockBuilder = mock(OpenAiFilesResponsesStreamingChatModel.Builder.class, RETURNS_SELF);
-			OpenAiFilesResponsesStreamingChatModel mockModel = mock(OpenAiFilesResponsesStreamingChatModel.class);
-			when(mockBuilder.build()).thenReturn(mockModel);
-
-			try (MockedStatic<OpenAiFilesResponsesStreamingChatModel> mocked = mockStatic(OpenAiFilesResponsesStreamingChatModel.class))
-			{
-				mocked.when(OpenAiFilesResponsesStreamingChatModel::builder).thenReturn(mockBuilder);
-
-				ChatClient result = provider.createOpenAIClient("test-api-key", "gpt-5");
-
-				assertNotNull(result);
-				mocked.verify(OpenAiFilesResponsesStreamingChatModel::builder);
-				verify(mockBuilder).modelName("gpt-5");
-				verify(mockBuilder).build();
-			}
 		}
 	}
 

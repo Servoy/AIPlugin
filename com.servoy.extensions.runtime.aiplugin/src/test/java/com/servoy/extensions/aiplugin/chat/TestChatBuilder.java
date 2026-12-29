@@ -2,14 +2,12 @@ package com.servoy.extensions.aiplugin.chat;
 
 import static org.mockito.Mockito.RETURNS_SELF;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.verify;
 
 import java.util.List;
 import java.util.Map;
 
 import org.mockito.ArgumentCaptor;
-import org.mockito.MockedStatic;
 
 import com.servoy.j2db.plugins.IClientPluginAccess;
 import com.servoy.j2db.util.Pair;
@@ -24,9 +22,18 @@ import dev.langchain4j.service.tool.ToolExecutor;
  */
 class TestChatBuilder extends BaseChatBuilder<TestChatBuilder>
 {
+	private AiServices<Assistant> aiServices;
+
 	TestChatBuilder(IClientPluginAccess access)
 	{
 		super(access);
+	}
+
+	/** The AiServices lookup is the seam of BaseChatBuilder: a test gets a mock instead of a real assistant builder. */
+	@Override
+	AiServices<Assistant> newAiServices()
+	{
+		return aiServices;
 	}
 
 	@Override
@@ -43,12 +50,8 @@ class TestChatBuilder extends BaseChatBuilder<TestChatBuilder>
 	@SuppressWarnings("unchecked")
 	Assembled assemble()
 	{
-		AiServices<Assistant> aiServices = mock(AiServices.class, RETURNS_SELF);
-		try (MockedStatic<AiServices> aiServicesStatic = mockStatic(AiServices.class))
-		{
-			aiServicesStatic.when(() -> AiServices.builder(Assistant.class)).thenReturn(aiServices);
-			return new Assembled(aiServices, createAssistantBuilder());
-		}
+		aiServices = mock(AiServices.class, RETURNS_SELF);
+		return new Assembled(aiServices, createAssistantBuilder());
 	}
 
 	@SuppressWarnings({ "unchecked", "rawtypes" })

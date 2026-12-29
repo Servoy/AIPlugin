@@ -12,16 +12,12 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
-import org.mockito.MockedStatic;
 import org.mockito.junit.jupiter.MockitoExtension;
 
-import com.servoy.extensions.aiplugin.chat.Assistant;
 import com.servoy.extensions.aiplugin.chat.BedrockChatBuilder;
 import com.servoy.extensions.aiplugin.chat.ChatClient;
 import com.servoy.j2db.plugins.IClientPluginAccess;
 
-import dev.langchain4j.model.bedrock.BedrockStreamingChatModel;
-import dev.langchain4j.service.AiServices;
 
 @ExtendWith(MockitoExtension.class)
 @DisplayName("AIProvider - Bedrock support")
@@ -64,52 +60,35 @@ class AIProviderBedrockTest
 	@DisplayName("createBedrockClient()")
 	class CreateBedrockClient
 	{
-		@SuppressWarnings("unchecked")
 		@Test
 		@DisplayName("returns a non-null ChatClient")
 		void returnsNonNullChatClient()
 		{
-			BedrockStreamingChatModel.Builder modelBuilder = mock(BedrockStreamingChatModel.Builder.class, RETURNS_SELF);
-			BedrockStreamingChatModel mockModel = mock(BedrockStreamingChatModel.class);
-			when(modelBuilder.build()).thenReturn(mockModel);
-
-			AiServices<Assistant> mockAiServices = mock(AiServices.class, RETURNS_SELF);
-			Assistant mockAssistant = mock(Assistant.class);
-			when(mockAiServices.build()).thenReturn(mockAssistant);
-
-			try (MockedStatic<BedrockStreamingChatModel> modelStatic = mockStatic(BedrockStreamingChatModel.class);
-				MockedStatic<AiServices> aiServicesStatic = mockStatic(AiServices.class))
+			ChatClient result = provider.createBedrockClient("us-east-1", "us.anthropic.claude-sonnet-4-20250514-v1:0");
+			try
 			{
-				modelStatic.when(BedrockStreamingChatModel::builder).thenReturn(modelBuilder);
-				aiServicesStatic.when(() -> AiServices.builder(Assistant.class)).thenReturn(mockAiServices);
-
-				ChatClient result = provider.createBedrockClient("us-east-1", "us.anthropic.claude-sonnet-4-20250514-v1:0");
 				assertNotNull(result);
+			}
+			finally
+			{
+				result.close();
 			}
 		}
 
-		@SuppressWarnings("unchecked")
 		@Test
 		@DisplayName("returns a distinct instance each call")
 		void returnsDistinctInstanceEachCall()
 		{
-			BedrockStreamingChatModel.Builder modelBuilder = mock(BedrockStreamingChatModel.Builder.class, RETURNS_SELF);
-			BedrockStreamingChatModel mockModel = mock(BedrockStreamingChatModel.class);
-			when(modelBuilder.build()).thenReturn(mockModel);
-
-			AiServices<Assistant> mockAiServices = mock(AiServices.class, RETURNS_SELF);
-			Assistant mockAssistant = mock(Assistant.class);
-			when(mockAiServices.build()).thenReturn(mockAssistant);
-
-			try (MockedStatic<BedrockStreamingChatModel> modelStatic = mockStatic(BedrockStreamingChatModel.class);
-				MockedStatic<AiServices> aiServicesStatic = mockStatic(AiServices.class))
+			ChatClient first = provider.createBedrockClient("us-east-1", "us.anthropic.claude-sonnet-4-20250514-v1:0");
+			ChatClient second = provider.createBedrockClient("us-east-1", "us.anthropic.claude-sonnet-4-20250514-v1:0");
+			try
 			{
-				modelStatic.when(BedrockStreamingChatModel::builder).thenReturn(modelBuilder);
-				aiServicesStatic.when(() -> AiServices.builder(Assistant.class)).thenReturn(mockAiServices);
-
-				ChatClient first = provider.createBedrockClient("us-east-1", "us.anthropic.claude-sonnet-4-20250514-v1:0");
-				ChatClient second = provider.createBedrockClient("us-east-1", "us.anthropic.claude-sonnet-4-20250514-v1:0");
 				assertNotSame(first, second);
+			}
+			finally
+			{
+				first.close();
+				second.close();
 			}
 		}
 	}

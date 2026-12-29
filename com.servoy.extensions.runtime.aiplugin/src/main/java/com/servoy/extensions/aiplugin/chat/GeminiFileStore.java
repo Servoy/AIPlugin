@@ -42,9 +42,22 @@ class GeminiFileStore implements FileStore, AutoCloseable
 
 	GeminiFileStore(String apiKey, String baseUrl)
 	{
+		this(buildGeminiFiles(apiKey, baseUrl));
+	}
+
+	/**
+	 * Seam: takes the Gemini files client, so a test can pass one that makes no network call.
+	 */
+	GeminiFileStore(GeminiFiles geminiFiles)
+	{
+		this.geminiFiles = geminiFiles;
+	}
+
+	private static GeminiFiles buildGeminiFiles(String apiKey, String baseUrl)
+	{
 		GeminiFiles.Builder builder = GeminiFiles.builder().apiKey(apiKey);
 		if (baseUrl != null) builder.baseUrl(baseUrl);
-		this.geminiFiles = builder.build();
+		return builder.build();
 	}
 
 	@Override

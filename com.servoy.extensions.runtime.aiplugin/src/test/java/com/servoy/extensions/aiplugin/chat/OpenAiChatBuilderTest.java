@@ -12,7 +12,7 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
-import org.mockito.MockedStatic;
+import org.mockito.ArgumentCaptor;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import com.openai.models.ReasoningEffort;
@@ -20,7 +20,9 @@ import com.servoy.j2db.plugins.IClientPluginAccess;
 
 import com.servoy.extensions.aiplugin.chat.openai.OpenAiFilesResponsesStreamingChatModel;
 
+import dev.langchain4j.model.chat.StreamingChatModel;
 import dev.langchain4j.model.openai.OpenAiStreamingChatModel;
+import dev.langchain4j.service.AiServices;
 
 @ExtendWith(MockitoExtension.class)
 @DisplayName("OpenAiChatBuilder")
@@ -29,65 +31,89 @@ class OpenAiChatBuilderTest
 	@Mock
 	private IClientPluginAccess access;
 
+	private AiServices<Assistant> aiServices;
+
 	private OpenAiChatBuilder builder;
 
+	@SuppressWarnings("unchecked")
 	@BeforeEach
 	void setUp()
 	{
-		builder = new OpenAiChatBuilder(access);
+		aiServices = mock(AiServices.class, RETURNS_SELF);
+		lenient().when(aiServices.build()).thenReturn(mock(Assistant.class));
+		// the AiServices lookup is the seam of BaseChatBuilder: only that lookup is replaced
+		builder = new OpenAiChatBuilder(access)
+		{
+			@Override
+			AiServices<Assistant> newAiServices()
+			{
+				return aiServices;
+			}
+		};
+	}
+
+	/**
+	 * Builds the client and returns the model that the builder handed to the assistant.
+	 */
+	private StreamingChatModel builtModel()
+	{
+		builder.apiKey("test-key").modelName("gpt-5").build();
+		ArgumentCaptor<StreamingChatModel> model = ArgumentCaptor.forClass(StreamingChatModel.class);
+		verify(aiServices).streamingChatModel(model.capture());
+		return model.getValue();
 	}
 
 	@Nested
-	@DisplayName("shouldUseResponsesApi()")
-	class ShouldUseResponsesApi
+	@DisplayName("Responses API or Chat Completions")
+	class ResponsesApiChoice
 	{
 		@Test
-		@DisplayName("returns true when no baseUrl is set")
-		void returnsTrueWhenNoBaseUrl()
+		@DisplayName("uses the Responses API when no baseUrl is set")
+		void responsesWhenNoBaseUrl()
 		{
-			assertTrue(builder.shouldUseResponsesApi());
+			assertInstanceOf(OpenAiFilesResponsesStreamingChatModel.class, builtModel());
 		}
 
 		@Test
-		@DisplayName("returns true when baseUrl starts with https://api.openai.com")
-		void returnsTrueWhenBaseUrlIsOpenAi()
+		@DisplayName("uses the Responses API when baseUrl starts with https://api.openai.com")
+		void responsesWhenBaseUrlIsOpenAi()
 		{
 			builder.baseUrl("https://api.openai.com/v1");
-			assertTrue(builder.shouldUseResponsesApi());
+			assertInstanceOf(OpenAiFilesResponsesStreamingChatModel.class, builtModel());
 		}
 
 		@Test
-		@DisplayName("returns false when baseUrl is a custom endpoint")
-		void returnsFalseWhenCustomBaseUrl()
+		@DisplayName("uses Chat Completions when baseUrl is a custom endpoint")
+		void chatCompletionsWhenCustomBaseUrl()
 		{
 			builder.baseUrl("https://ionos.example.com/v1");
-			assertFalse(builder.shouldUseResponsesApi());
+			assertInstanceOf(OpenAiStreamingChatModel.class, builtModel());
 		}
 
 		@Test
-		@DisplayName("returns true when useResponsesApi(true) overrides custom baseUrl")
-		void returnsTrueWhenExplicitOverrideWithCustomBaseUrl()
+		@DisplayName("useResponsesApi(true) overrides a custom baseUrl")
+		void explicitOverrideWithCustomBaseUrl()
 		{
 			builder.baseUrl("https://ionos.example.com/v1");
 			builder.useResponsesApi(true);
-			assertTrue(builder.shouldUseResponsesApi());
+			assertInstanceOf(OpenAiFilesResponsesStreamingChatModel.class, builtModel());
 		}
 
 		@Test
-		@DisplayName("returns false when useResponsesApi(false) overrides no baseUrl")
-		void returnsFalseWhenExplicitFalseOverride()
+		@DisplayName("useResponsesApi(false) overrides no baseUrl")
+		void explicitFalseOverride()
 		{
 			builder.useResponsesApi(false);
-			assertFalse(builder.shouldUseResponsesApi());
+			assertInstanceOf(OpenAiStreamingChatModel.class, builtModel());
 		}
 
 		@Test
-		@DisplayName("returns false when useResponsesApi(false) overrides OpenAI baseUrl")
-		void returnsFalseWhenExplicitFalseOverridesOpenAiUrl()
+		@DisplayName("useResponsesApi(false) overrides the OpenAI baseUrl")
+		void explicitFalseOverridesOpenAiUrl()
 		{
 			builder.baseUrl("https://api.openai.com/v1");
 			builder.useResponsesApi(false);
-			assertFalse(builder.shouldUseResponsesApi());
+			assertInstanceOf(OpenAiStreamingChatModel.class, builtModel());
 		}
 	}
 
@@ -279,51 +305,6 @@ class OpenAiChatBuilderTest
 				.baseUrl("https://ionos.example.com/v1")
 				.useBuiltInTools(true).build();
 			assertNotNull(client);
-		}
-	}
-
-	@Nested
-	@DisplayName("build() verifies model path")
-	class BuildVerifiesModelPath
-	{
-		@Test
-		@DisplayName("Responses mode invokes OpenAiFilesResponsesStreamingChatModel.builder()")
-		void responseModeUsesResponsesModel()
-		{
-			OpenAiFilesResponsesStreamingChatModel.Builder mockBuilder = mock(OpenAiFilesResponsesStreamingChatModel.Builder.class, RETURNS_SELF);
-			OpenAiFilesResponsesStreamingChatModel mockModel = mock(OpenAiFilesResponsesStreamingChatModel.class);
-			when(mockBuilder.build()).thenReturn(mockModel);
-
-			try (MockedStatic<OpenAiFilesResponsesStreamingChatModel> mocked = mockStatic(OpenAiFilesResponsesStreamingChatModel.class))
-			{
-				mocked.when(OpenAiFilesResponsesStreamingChatModel::builder).thenReturn(mockBuilder);
-
-				ChatClient client = builder.apiKey("test-key").modelName("gpt-5").build();
-
-				assertNotNull(client);
-				mocked.verify(OpenAiFilesResponsesStreamingChatModel::builder);
-			}
-		}
-
-		@Test
-		@DisplayName("Chat Completions mode invokes OpenAiStreamingChatModel.builder()")
-		void chatCompletionsModeUsesChatCompletionsModel()
-		{
-			OpenAiStreamingChatModel.OpenAiStreamingChatModelBuilder mockBuilder = mock(OpenAiStreamingChatModel.OpenAiStreamingChatModelBuilder.class,
-				RETURNS_SELF);
-			OpenAiStreamingChatModel mockModel = mock(OpenAiStreamingChatModel.class);
-			when(mockBuilder.build()).thenReturn(mockModel);
-
-			try (MockedStatic<OpenAiStreamingChatModel> mocked = mockStatic(OpenAiStreamingChatModel.class))
-			{
-				mocked.when(OpenAiStreamingChatModel::builder).thenReturn(mockBuilder);
-
-				ChatClient client = builder.apiKey("test-key").modelName("gpt-5")
-					.baseUrl("https://ionos.example.com/v1").build();
-
-				assertNotNull(client);
-				mocked.verify(OpenAiStreamingChatModel::builder);
-			}
 		}
 	}
 

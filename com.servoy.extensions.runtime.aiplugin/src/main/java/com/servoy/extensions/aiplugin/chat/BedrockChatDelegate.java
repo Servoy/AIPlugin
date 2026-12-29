@@ -23,16 +23,7 @@ class BedrockChatDelegate {
 	static ChatClient build(IClientPluginAccess access, Pair<AiServices<Assistant>, List< ? extends AutoCloseable>> assistantBuilderAndUsedCloseables,
 		String region, String modelId, String accessKeyId, String secretAccessKey, Double temperature, Integer tokens)
 	{
-		AwsCredentialsProvider credentialsProvider;
-		if (accessKeyId != null && secretAccessKey != null)
-		{
-			credentialsProvider = StaticCredentialsProvider.create(
-				AwsBasicCredentials.create(accessKeyId, secretAccessKey));
-		}
-		else
-		{
-			credentialsProvider = DefaultCredentialsProvider.create();
-		}
+		AwsCredentialsProvider credentialsProvider = credentialsProvider(accessKeyId, secretAccessKey);
 
 		BedrockRuntimeAsyncClient client = BedrockRuntimeAsyncClient.builder()
 			.region(Region.of(region))
@@ -63,5 +54,18 @@ class BedrockChatDelegate {
 			: new ArrayList<>();
 		closeables.add(client);
 		return new ChatClient(assistant, access, closeables);
+	}
+
+	/**
+	 * Seam: the choice of the credentials provider, so a test can check it without building a Bedrock client.
+	 * Both keys give static credentials, otherwise the default AWS credentials chain is used.
+	 */
+	static AwsCredentialsProvider credentialsProvider(String accessKeyId, String secretAccessKey)
+	{
+		if (accessKeyId != null && secretAccessKey != null)
+		{
+			return StaticCredentialsProvider.create(AwsBasicCredentials.create(accessKeyId, secretAccessKey));
+		}
+		return DefaultCredentialsProvider.create();
 	}
 }

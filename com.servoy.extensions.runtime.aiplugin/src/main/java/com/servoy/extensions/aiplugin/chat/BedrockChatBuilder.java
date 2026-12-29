@@ -20,13 +20,11 @@ import dev.langchain4j.service.AiServices;
 @ServoyDocumented
 public class BedrockChatBuilder extends BaseChatBuilder<BedrockChatBuilder> implements IJavaScriptType
 {
-	// The fields are package-private so that BedrockChatBuilderTest, in this package, can check what the setters
-	// stored without reflection.
-	String region;
-	String modelId = "us.anthropic.claude-sonnet-4-20250514-v1:0";
-	String accessKeyId;
-	String secretAccessKey;
-	Double temperature;
+	private String region;
+	private String modelId = "us.anthropic.claude-sonnet-4-20250514-v1:0";
+	private String accessKeyId;
+	private String secretAccessKey;
+	private Double temperature;
 
 	/**
 	 * Constructs a BedrockChatBuilder with the given plugin access.

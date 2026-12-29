@@ -3,24 +3,23 @@ package com.servoy.extensions.aiplugin.chat;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
-import java.util.Collections;
-
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
-import org.mockito.MockedStatic;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import com.servoy.j2db.plugins.IClientPluginAccess;
-import com.servoy.j2db.util.Pair;
 
 
+import dev.langchain4j.memory.ChatMemory;
 import dev.langchain4j.memory.chat.TokenWindowChatMemory;
+import dev.langchain4j.model.chat.StreamingChatModel;
+import dev.langchain4j.model.chat.request.ChatRequestParameters;
 import dev.langchain4j.model.anthropic.AnthropicStreamingChatModel;
-import dev.langchain4j.model.anthropic.AnthropicTokenCountEstimator;
 import dev.langchain4j.service.AiServices;
 import org.mozilla.javascript.Function;
 
@@ -31,12 +30,36 @@ class AnthropicChatBuilderTest
 	@Mock
 	private IClientPluginAccess access;
 
+	private AiServices<Assistant> aiServices;
+
 	private AnthropicChatBuilder builder;
 
+	@SuppressWarnings("unchecked")
 	@BeforeEach
 	void setUp()
 	{
-		builder = new AnthropicChatBuilder(access);
+		aiServices = mock(AiServices.class, RETURNS_SELF);
+		lenient().when(aiServices.build()).thenReturn(mock(Assistant.class));
+		// the AiServices lookup is the seam of BaseChatBuilder: only that lookup is replaced
+		builder = new AnthropicChatBuilder(access)
+		{
+			@Override
+			AiServices<Assistant> newAiServices()
+			{
+				return aiServices;
+			}
+		};
+	}
+
+	/**
+	 * Builds the client and returns the model that the builder handed to the assistant.
+	 */
+	private AnthropicStreamingChatModel builtModel()
+	{
+		builder.build();
+		ArgumentCaptor<StreamingChatModel> model = ArgumentCaptor.forClass(StreamingChatModel.class);
+		verify(aiServices).streamingChatModel(model.capture());
+		return assertInstanceOf(AnthropicStreamingChatModel.class, model.getValue());
 	}
 
 	@Nested
@@ -84,77 +107,50 @@ class AnthropicChatBuilderTest
 	class DefaultValues
 	{
 		@Test
-		@DisplayName("default model name is claude-sonnet-5")
-		void defaultModelName()
+		@DisplayName("the model has the default name claude-sonnet-5 and no temperature")
+		void defaultModelNameAndTemperature()
 		{
-			assertEquals("claude-sonnet-5", builder.modelName);
-		}
-
-		@Test
-		@DisplayName("default temperature is null")
-		void defaultTemperatureIsNull()
-		{
-			assertNull(builder.temperature);
-		}
-
-		@Test
-		@DisplayName("default apiKey is null")
-		void defaultApiKeyIsNull()
-		{
-			assertNull(builder.apiKey);
+			builder.apiKey("key");
+			ChatRequestParameters parameters = builtModel().defaultRequestParameters();
+			assertEquals("claude-sonnet-5", parameters.modelName());
+			assertNull(parameters.temperature());
 		}
 	}
 
 	@Nested
-	@DisplayName("Field assignment")
-	class FieldAssignment
+	@DisplayName("Configured values")
+	class ConfiguredValues
 	{
 		@Test
-		@DisplayName("apiKey() sets the apiKey field")
-		void apiKeySetsField()
+		@DisplayName("apiKey() is used to build the model")
+		void apiKeyIsUsed()
 		{
 			builder.apiKey("my-secret-key");
-			assertEquals("my-secret-key", builder.apiKey);
+			assertDoesNotThrow(() -> builtModel());
 		}
 
 		@Test
-		@DisplayName("modelName() sets the modelName field")
-		void modelNameSetsField()
+		@DisplayName("modelName() sets the name of the model")
+		void modelNameIsUsed()
 		{
-			builder.modelName("claude-opus-4");
-			assertEquals("claude-opus-4", builder.modelName);
+			builder.apiKey("key").modelName("claude-opus-4");
+			assertEquals("claude-opus-4", builtModel().defaultRequestParameters().modelName());
 		}
 
 		@Test
-		@DisplayName("temperature() sets the temperature field")
-		void temperatureSetsField()
+		@DisplayName("temperature() sets the temperature of the model")
+		void temperatureIsUsed()
 		{
-			builder.temperature(0.9);
-			assertEquals(Double.valueOf(0.9), builder.temperature);
-		}
-
-		@Test
-		@DisplayName("apiKey() accepts null")
-		void apiKeyAcceptsNull()
-		{
-			builder.apiKey("key").apiKey(null);
-			assertNull(builder.apiKey);
-		}
-
-		@Test
-		@DisplayName("modelName() accepts null")
-		void modelNameAcceptsNull()
-		{
-			builder.modelName(null);
-			assertNull(builder.modelName);
+			builder.apiKey("key").temperature(0.9);
+			assertEquals(Double.valueOf(0.9), builtModel().defaultRequestParameters().temperature());
 		}
 
 		@Test
 		@DisplayName("temperature() accepts null")
 		void temperatureAcceptsNull()
 		{
-			builder.temperature(0.5).temperature(null);
-			assertNull(builder.temperature);
+			builder.apiKey("key").temperature(0.5).temperature(null);
+			assertNull(builtModel().defaultRequestParameters().temperature());
 		}
 	}
 
@@ -233,64 +229,25 @@ class AnthropicChatBuilderTest
 			assertThrows(Exception.class, () -> builder.build());
 		}
 
-		@SuppressWarnings("unchecked")
 		@Test
-		@DisplayName("build() returns a non-null ChatClient")
+		@DisplayName("build() returns a non-null ChatClient with the model and without memory")
 		void buildReturnsNonNullChatClient()
 		{
-			AnthropicStreamingChatModel.AnthropicStreamingChatModelBuilder modelBuilder = mock(
-				AnthropicStreamingChatModel.AnthropicStreamingChatModelBuilder.class, RETURNS_SELF);
-			AnthropicStreamingChatModel mockModel = mock(AnthropicStreamingChatModel.class);
-			when(modelBuilder.build()).thenReturn(mockModel);
+			ChatClient result = builder.apiKey("sk-ant-test-key-1234567890").modelName("claude-sonnet-5").build();
 
-			AiServices<Assistant> mockAiServices = mock(AiServices.class, RETURNS_SELF);
-			Assistant mockAssistant = mock(Assistant.class);
-			when(mockAiServices.build()).thenReturn(mockAssistant);
-
-			AnthropicChatBuilder spiedBuilder = spy(builder);
-			doReturn(new Pair<>(mockAiServices, Collections.emptyList())).when(spiedBuilder).createAssistantBuilder();
-
-			try (MockedStatic<AnthropicStreamingChatModel> modelStatic = mockStatic(AnthropicStreamingChatModel.class))
-			{
-				modelStatic.when(AnthropicStreamingChatModel::builder).thenReturn(modelBuilder);
-
-				spiedBuilder.apiKey("sk-ant-test-key-1234567890").modelName("claude-sonnet-5");
-				ChatClient result = spiedBuilder.build();
-
-				assertNotNull(result);
-				assertInstanceOf(ChatClient.class, result);
-			}
+			assertNotNull(result);
+			verify(aiServices).streamingChatModel(any(AnthropicStreamingChatModel.class));
+			verify(aiServices, never()).chatMemory(any(ChatMemory.class));
 		}
 
-		@SuppressWarnings("unchecked")
 		@Test
-		@DisplayName("build() with maxMemoryTokens wires AnthropicTokenCountEstimator")
-		void buildWithMaxMemoryTokensWiresTokenEstimator()
+		@DisplayName("build() with maxMemoryTokens configures a token window memory")
+		void buildWithMaxMemoryTokensWiresTokenMemory()
 		{
-			AnthropicStreamingChatModel.AnthropicStreamingChatModelBuilder modelBuilder = mock(
-				AnthropicStreamingChatModel.AnthropicStreamingChatModelBuilder.class, RETURNS_SELF);
-			AnthropicStreamingChatModel mockModel = mock(AnthropicStreamingChatModel.class);
-			when(modelBuilder.build()).thenReturn(mockModel);
+			ChatClient result = builder.apiKey("sk-ant-test-key-1234567890").modelName("claude-sonnet-5").maxMemoryTokens(4096).build();
 
-			AiServices<Assistant> mockAiServices = mock(AiServices.class, RETURNS_SELF);
-			Assistant mockAssistant = mock(Assistant.class);
-			when(mockAiServices.build()).thenReturn(mockAssistant);
-
-			AnthropicChatBuilder spiedBuilder = spy(builder);
-			doReturn(new Pair<>(mockAiServices, Collections.emptyList())).when(spiedBuilder).createAssistantBuilder();
-
-			try (MockedStatic<AnthropicStreamingChatModel> modelStatic = mockStatic(AnthropicStreamingChatModel.class);
-				MockedStatic<AnthropicTokenCountEstimator> estimatorStatic = mockStatic(AnthropicTokenCountEstimator.class, RETURNS_DEEP_STUBS);
-				MockedStatic<TokenWindowChatMemory> memoryStatic = mockStatic(TokenWindowChatMemory.class, RETURNS_DEEP_STUBS))
-			{
-				modelStatic.when(AnthropicStreamingChatModel::builder).thenReturn(modelBuilder);
-
-				spiedBuilder.apiKey("sk-ant-test-key-1234567890").modelName("claude-sonnet-5").maxMemoryTokens(4096);
-				ChatClient result = spiedBuilder.build();
-
-				assertNotNull(result);
-				estimatorStatic.verify(AnthropicTokenCountEstimator::builder);
-			}
+			assertNotNull(result);
+			verify(aiServices).chatMemory(any(TokenWindowChatMemory.class));
 		}
 	}
 }

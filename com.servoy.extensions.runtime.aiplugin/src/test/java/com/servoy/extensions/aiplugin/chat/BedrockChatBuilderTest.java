@@ -3,29 +3,27 @@ package com.servoy.extensions.aiplugin.chat;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
-import java.util.Collections;
-
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
-import org.mockito.MockedStatic;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.mozilla.javascript.Function;
 
 import com.servoy.j2db.plugins.IClientPluginAccess;
-import com.servoy.j2db.util.Pair;
 
+import dev.langchain4j.memory.ChatMemory;
 import dev.langchain4j.memory.chat.TokenWindowChatMemory;
+import dev.langchain4j.model.chat.StreamingChatModel;
+import dev.langchain4j.model.chat.request.ChatRequestParameters;
 import dev.langchain4j.model.bedrock.BedrockStreamingChatModel;
 import dev.langchain4j.service.AiServices;
-import software.amazon.awssdk.auth.credentials.AwsBasicCredentials;
+import software.amazon.awssdk.auth.credentials.AwsCredentialsProvider;
 import software.amazon.awssdk.auth.credentials.DefaultCredentialsProvider;
 import software.amazon.awssdk.auth.credentials.StaticCredentialsProvider;
-import software.amazon.awssdk.services.bedrockruntime.BedrockRuntimeAsyncClient;
-import software.amazon.awssdk.services.bedrockruntime.BedrockRuntimeAsyncClientBuilder;
 
 @ExtendWith(MockitoExtension.class)
 @DisplayName("BedrockChatBuilder")
@@ -34,12 +32,45 @@ class BedrockChatBuilderTest
 	@Mock
 	private IClientPluginAccess access;
 
+	private AiServices<Assistant> aiServices;
+
 	private BedrockChatBuilder builder;
 
+	@SuppressWarnings("unchecked")
 	@BeforeEach
 	void setUp()
 	{
-		builder = new BedrockChatBuilder(access);
+		aiServices = mock(AiServices.class, RETURNS_SELF);
+		lenient().when(aiServices.build()).thenReturn(mock(Assistant.class));
+		// the AiServices lookup is the seam of BaseChatBuilder: only that lookup is replaced
+		builder = new BedrockChatBuilder(access)
+		{
+			@Override
+			AiServices<Assistant> newAiServices()
+			{
+				return aiServices;
+			}
+		};
+	}
+
+	/**
+	 * Builds the client (with the region set) and returns the model that the builder handed to the assistant.
+	 */
+	private BedrockStreamingChatModel builtModel() throws Exception
+	{
+		builder.region("us-east-1");
+		ChatClient client = builder.build();
+		try
+		{
+			ArgumentCaptor<StreamingChatModel> model = ArgumentCaptor.forClass(StreamingChatModel.class);
+			verify(aiServices).streamingChatModel(model.capture());
+			return assertInstanceOf(BedrockStreamingChatModel.class, model.getValue());
+		}
+		finally
+		{
+			// releases the Bedrock client that build() created
+			client.close();
+		}
 	}
 
 	@Nested
@@ -105,91 +136,65 @@ class BedrockChatBuilderTest
 	class DefaultValues
 	{
 		@Test
-		@DisplayName("default modelId is us.anthropic.claude-sonnet-4-20250514-v1:0")
-		void defaultModelId()
+		@DisplayName("default modelId is us.anthropic.claude-sonnet-4-20250514-v1:0 and there is no temperature")
+		void defaultModelIdAndTemperature() throws Exception
 		{
-			assertEquals("us.anthropic.claude-sonnet-4-20250514-v1:0", builder.modelId);
+			ChatRequestParameters parameters = builtModel().defaultRequestParameters();
+			assertEquals("us.anthropic.claude-sonnet-4-20250514-v1:0", parameters.modelName());
+			assertNull(parameters.temperature());
 		}
 
 		@Test
-		@DisplayName("default region is null")
+		@DisplayName("without a region build() fails")
 		void defaultRegionIsNull()
 		{
-			assertNull(builder.region);
-		}
-
-		@Test
-		@DisplayName("default accessKeyId is null")
-		void defaultAccessKeyIdIsNull()
-		{
-			assertNull(builder.accessKeyId);
-		}
-
-		@Test
-		@DisplayName("default secretAccessKey is null")
-		void defaultSecretAccessKeyIsNull()
-		{
-			assertNull(builder.secretAccessKey);
-		}
-
-		@Test
-		@DisplayName("default temperature is null")
-		void defaultTemperatureIsNull()
-		{
-			assertNull(builder.temperature);
+			assertThrows(RuntimeException.class, () -> builder.build());
 		}
 	}
 
 	@Nested
-	@DisplayName("Field assignment")
-	class FieldAssignment
+	@DisplayName("Configured values")
+	class ConfiguredValues
 	{
 		@Test
-		@DisplayName("region() sets the region field")
-		void regionSetsField()
-		{
-			builder.region("eu-west-1");
-			assertEquals("eu-west-1", builder.region);
-		}
-
-		@Test
-		@DisplayName("modelId() sets the modelId field")
-		void modelIdSetsField()
+		@DisplayName("modelId() sets the model id of the model")
+		void modelIdIsUsed() throws Exception
 		{
 			builder.modelId("us.meta.llama3-70b-instruct-v1:0");
-			assertEquals("us.meta.llama3-70b-instruct-v1:0", builder.modelId);
+			assertEquals("us.meta.llama3-70b-instruct-v1:0", builtModel().defaultRequestParameters().modelName());
 		}
 
 		@Test
-		@DisplayName("accessKeyId() sets the accessKeyId field")
-		void accessKeyIdSetsField()
-		{
-			builder.accessKeyId("AKIAIOSFODNN7EXAMPLE");
-			assertEquals("AKIAIOSFODNN7EXAMPLE", builder.accessKeyId);
-		}
-
-		@Test
-		@DisplayName("secretAccessKey() sets the secretAccessKey field")
-		void secretAccessKeySetsField()
-		{
-			builder.secretAccessKey("wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY");
-			assertEquals("wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY", builder.secretAccessKey);
-		}
-
-		@Test
-		@DisplayName("temperature() sets the temperature field")
-		void temperatureSetsField()
+		@DisplayName("temperature() sets the temperature of the model")
+		void temperatureIsUsed() throws Exception
 		{
 			builder.temperature(0.9);
-			assertEquals(Double.valueOf(0.9), builder.temperature);
+			assertEquals(Double.valueOf(0.9), builtModel().defaultRequestParameters().temperature());
 		}
 
 		@Test
 		@DisplayName("temperature() accepts null")
-		void temperatureAcceptsNull()
+		void temperatureAcceptsNull() throws Exception
 		{
 			builder.temperature(0.5).temperature(null);
-			assertNull(builder.temperature);
+			assertNull(builtModel().defaultRequestParameters().temperature());
+		}
+
+		@Test
+		@DisplayName("both keys give static credentials with these keys")
+		void bothKeysGiveStaticCredentials()
+		{
+			AwsCredentialsProvider provider = BedrockChatDelegate.credentialsProvider("AKIAIOSFODNN7EXAMPLE", "wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY");
+			assertInstanceOf(StaticCredentialsProvider.class, provider);
+			assertEquals("AKIAIOSFODNN7EXAMPLE", provider.resolveCredentials().accessKeyId());
+			assertEquals("wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY", provider.resolveCredentials().secretAccessKey());
+		}
+
+		@Test
+		@DisplayName("no keys give the default credentials chain")
+		void noKeysGiveDefaultCredentials()
+		{
+			assertInstanceOf(DefaultCredentialsProvider.class, BedrockChatDelegate.credentialsProvider(null, null));
 		}
 	}
 
@@ -269,160 +274,38 @@ class BedrockChatBuilderTest
 			assertTrue(ex.getMessage().contains("Region is required"));
 		}
 
-		@SuppressWarnings("unchecked")
 		@Test
-		@DisplayName("build() uses StaticCredentialsProvider when both keys are set")
-		void buildUsesStaticCredentialsWhenBothKeysSet()
+		@DisplayName("build() returns a non-null ChatClient with the model and without memory")
+		void buildReturnsNonNullChatClient() throws Exception
 		{
-			BedrockChatBuilder spiedBuilder = spy(new BedrockChatBuilder(access));
-
-			AiServices<Assistant> mockAiServices = mock(AiServices.class, RETURNS_SELF);
-			Assistant mockAssistant = mock(Assistant.class);
-			when(mockAiServices.build()).thenReturn(mockAssistant);
-			doReturn(new Pair<>(mockAiServices, Collections.emptyList())).when(spiedBuilder).createAssistantBuilder();
-
-			BedrockRuntimeAsyncClientBuilder clientBuilder = mock(BedrockRuntimeAsyncClientBuilder.class, RETURNS_SELF);
-			BedrockRuntimeAsyncClient mockClient = mock(BedrockRuntimeAsyncClient.class);
-			when(clientBuilder.build()).thenReturn(mockClient);
-
-			BedrockStreamingChatModel.Builder modelBuilder = mock(BedrockStreamingChatModel.Builder.class, RETURNS_SELF);
-			BedrockStreamingChatModel mockModel = mock(BedrockStreamingChatModel.class);
-			when(modelBuilder.build()).thenReturn(mockModel);
-
-			try (MockedStatic<BedrockRuntimeAsyncClient> clientStatic = mockStatic(BedrockRuntimeAsyncClient.class);
-				MockedStatic<BedrockStreamingChatModel> modelStatic = mockStatic(BedrockStreamingChatModel.class);
-				MockedStatic<StaticCredentialsProvider> staticCredStatic = mockStatic(StaticCredentialsProvider.class);
-				MockedStatic<AwsBasicCredentials> basicCredStatic = mockStatic(AwsBasicCredentials.class))
+			builder.region("us-east-1").modelId("us.anthropic.claude-sonnet-4-20250514-v1:0");
+			ChatClient result = builder.build();
+			try
 			{
-				AwsBasicCredentials mockCreds = mock(AwsBasicCredentials.class);
-				basicCredStatic.when(() -> AwsBasicCredentials.create("AKID", "SECRET")).thenReturn(mockCreds);
-				StaticCredentialsProvider mockStaticProvider = mock(StaticCredentialsProvider.class);
-				staticCredStatic.when(() -> StaticCredentialsProvider.create(mockCreds)).thenReturn(mockStaticProvider);
-
-				clientStatic.when(BedrockRuntimeAsyncClient::builder).thenReturn(clientBuilder);
-				modelStatic.when(BedrockStreamingChatModel::builder).thenReturn(modelBuilder);
-
-				spiedBuilder.region("us-east-1").accessKeyId("AKID").secretAccessKey("SECRET");
-				ChatClient result = spiedBuilder.build();
-
 				assertNotNull(result);
-				basicCredStatic.verify(() -> AwsBasicCredentials.create("AKID", "SECRET"));
-				staticCredStatic.verify(() -> StaticCredentialsProvider.create(mockCreds));
+				verify(aiServices).streamingChatModel(any(BedrockStreamingChatModel.class));
+				verify(aiServices, never()).chatMemory(any(ChatMemory.class));
+			}
+			finally
+			{
+				result.close();
 			}
 		}
 
-		@SuppressWarnings("unchecked")
 		@Test
-		@DisplayName("build() uses DefaultCredentialsProvider when no keys are set")
-		void buildUsesDefaultCredentialsWhenNoKeysSet()
+		@DisplayName("build() with maxMemoryTokens configures a token window memory")
+		void buildWithMaxMemoryTokensWiresTokenMemory() throws Exception
 		{
-			BedrockChatBuilder spiedBuilder = spy(new BedrockChatBuilder(access));
-
-			AiServices<Assistant> mockAiServices = mock(AiServices.class, RETURNS_SELF);
-			Assistant mockAssistant = mock(Assistant.class);
-			when(mockAiServices.build()).thenReturn(mockAssistant);
-			doReturn(new Pair<>(mockAiServices, Collections.emptyList())).when(spiedBuilder).createAssistantBuilder();
-
-			BedrockRuntimeAsyncClientBuilder clientBuilder = mock(BedrockRuntimeAsyncClientBuilder.class, RETURNS_SELF);
-			BedrockRuntimeAsyncClient mockClient = mock(BedrockRuntimeAsyncClient.class);
-			when(clientBuilder.build()).thenReturn(mockClient);
-
-			BedrockStreamingChatModel.Builder modelBuilder = mock(BedrockStreamingChatModel.Builder.class, RETURNS_SELF);
-			BedrockStreamingChatModel mockModel = mock(BedrockStreamingChatModel.class);
-			when(modelBuilder.build()).thenReturn(mockModel);
-
-			try (MockedStatic<BedrockRuntimeAsyncClient> clientStatic = mockStatic(BedrockRuntimeAsyncClient.class);
-				MockedStatic<BedrockStreamingChatModel> modelStatic = mockStatic(BedrockStreamingChatModel.class);
-				MockedStatic<DefaultCredentialsProvider> defaultCredStatic = mockStatic(DefaultCredentialsProvider.class))
+			builder.region("us-east-1").maxMemoryTokens(4096);
+			ChatClient result = builder.build();
+			try
 			{
-				DefaultCredentialsProvider mockDefaultProvider = mock(DefaultCredentialsProvider.class);
-				defaultCredStatic.when(DefaultCredentialsProvider::create).thenReturn(mockDefaultProvider);
-
-				clientStatic.when(BedrockRuntimeAsyncClient::builder).thenReturn(clientBuilder);
-				modelStatic.when(BedrockStreamingChatModel::builder).thenReturn(modelBuilder);
-
-				spiedBuilder.region("us-east-1");
-				ChatClient result = spiedBuilder.build();
-
 				assertNotNull(result);
-				defaultCredStatic.verify(DefaultCredentialsProvider::create);
+				verify(aiServices).chatMemory(any(TokenWindowChatMemory.class));
 			}
-		}
-
-		@SuppressWarnings("unchecked")
-		@Test
-		@DisplayName("build() returns a non-null ChatClient")
-		void buildReturnsNonNullChatClient()
-		{
-			BedrockChatBuilder spiedBuilder = spy(new BedrockChatBuilder(access));
-
-			AiServices<Assistant> mockAiServices = mock(AiServices.class, RETURNS_SELF);
-			Assistant mockAssistant = mock(Assistant.class);
-			when(mockAiServices.build()).thenReturn(mockAssistant);
-			doReturn(new Pair<>(mockAiServices, Collections.emptyList())).when(spiedBuilder).createAssistantBuilder();
-
-			BedrockRuntimeAsyncClientBuilder clientBuilder = mock(BedrockRuntimeAsyncClientBuilder.class, RETURNS_SELF);
-			BedrockRuntimeAsyncClient mockClient = mock(BedrockRuntimeAsyncClient.class);
-			when(clientBuilder.build()).thenReturn(mockClient);
-
-			BedrockStreamingChatModel.Builder modelBuilder = mock(BedrockStreamingChatModel.Builder.class, RETURNS_SELF);
-			BedrockStreamingChatModel mockModel = mock(BedrockStreamingChatModel.class);
-			when(modelBuilder.build()).thenReturn(mockModel);
-
-			try (MockedStatic<BedrockRuntimeAsyncClient> clientStatic = mockStatic(BedrockRuntimeAsyncClient.class);
-				MockedStatic<BedrockStreamingChatModel> modelStatic = mockStatic(BedrockStreamingChatModel.class);
-				MockedStatic<DefaultCredentialsProvider> defaultCredStatic = mockStatic(DefaultCredentialsProvider.class))
+			finally
 			{
-				DefaultCredentialsProvider mockDefaultProvider = mock(DefaultCredentialsProvider.class);
-				defaultCredStatic.when(DefaultCredentialsProvider::create).thenReturn(mockDefaultProvider);
-
-				clientStatic.when(BedrockRuntimeAsyncClient::builder).thenReturn(clientBuilder);
-				modelStatic.when(BedrockStreamingChatModel::builder).thenReturn(modelBuilder);
-
-				spiedBuilder.region("us-east-1").modelId("us.anthropic.claude-sonnet-4-20250514-v1:0");
-				ChatClient result = spiedBuilder.build();
-
-				assertNotNull(result);
-				assertInstanceOf(ChatClient.class, result);
-			}
-		}
-
-		@SuppressWarnings("unchecked")
-		@Test
-		@DisplayName("build() with maxMemoryTokens wires TokenWindowChatMemory")
-		void buildWithMaxMemoryTokensWiresTokenMemory()
-		{
-			BedrockChatBuilder spiedBuilder = spy(new BedrockChatBuilder(access));
-
-			AiServices<Assistant> mockAiServices = mock(AiServices.class, RETURNS_SELF);
-			Assistant mockAssistant = mock(Assistant.class);
-			when(mockAiServices.build()).thenReturn(mockAssistant);
-			doReturn(new Pair<>(mockAiServices, Collections.emptyList())).when(spiedBuilder).createAssistantBuilder();
-
-			BedrockRuntimeAsyncClientBuilder clientBuilder = mock(BedrockRuntimeAsyncClientBuilder.class, RETURNS_SELF);
-			BedrockRuntimeAsyncClient mockClient = mock(BedrockRuntimeAsyncClient.class);
-			when(clientBuilder.build()).thenReturn(mockClient);
-
-			BedrockStreamingChatModel.Builder modelBuilder = mock(BedrockStreamingChatModel.Builder.class, RETURNS_SELF);
-			BedrockStreamingChatModel mockModel = mock(BedrockStreamingChatModel.class);
-			when(modelBuilder.build()).thenReturn(mockModel);
-
-			try (MockedStatic<BedrockRuntimeAsyncClient> clientStatic = mockStatic(BedrockRuntimeAsyncClient.class);
-				MockedStatic<BedrockStreamingChatModel> modelStatic = mockStatic(BedrockStreamingChatModel.class);
-				MockedStatic<DefaultCredentialsProvider> defaultCredStatic = mockStatic(DefaultCredentialsProvider.class);
-				MockedStatic<TokenWindowChatMemory> memoryStatic = mockStatic(TokenWindowChatMemory.class, RETURNS_DEEP_STUBS))
-			{
-				DefaultCredentialsProvider mockDefaultProvider = mock(DefaultCredentialsProvider.class);
-				defaultCredStatic.when(DefaultCredentialsProvider::create).thenReturn(mockDefaultProvider);
-
-				clientStatic.when(BedrockRuntimeAsyncClient::builder).thenReturn(clientBuilder);
-				modelStatic.when(BedrockStreamingChatModel::builder).thenReturn(modelBuilder);
-
-				spiedBuilder.region("us-east-1").maxMemoryTokens(4096);
-				ChatClient result = spiedBuilder.build();
-
-				assertNotNull(result);
-				memoryStatic.verify(TokenWindowChatMemory::builder);
+				result.close();
 			}
 		}
 	}

@@ -112,7 +112,7 @@ public abstract class BaseChatBuilder<T extends BaseChatBuilder<T>>
 	 */
 	protected Pair<AiServices<Assistant>, List< ? extends AutoCloseable>> createAssistantBuilder()
 	{
-		AiServices<Assistant> builder = AiServices.builder(Assistant.class);
+		AiServices<Assistant> builder = newAiServices();
 		if (useBuiltInTools)
 		{
 			builder.tools(new ServoyBuiltInTools(access));
@@ -137,6 +137,14 @@ public abstract class BaseChatBuilder<T extends BaseChatBuilder<T>>
 		if (systemMessage != null)
 			builder.systemMessageProvider(object -> systemMessage);
 		return new Pair<>(builder, mcpClients.size() > 0 ? mcpClients : null);
+	}
+
+	/**
+	 * Seam: the static AiServices lookup, so a test can hand in an AiServices that builds no real assistant.
+	 */
+	AiServices<Assistant> newAiServices()
+	{
+		return AiServices.builder(Assistant.class);
 	}
 
 	/**
