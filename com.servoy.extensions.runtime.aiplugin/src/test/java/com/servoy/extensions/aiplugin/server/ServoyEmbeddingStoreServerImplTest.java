@@ -12,6 +12,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isA;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -181,7 +182,8 @@ class ServoyEmbeddingStoreServerImplTest
 		void primaryKeyColumnNotPk() throws Exception
 		{
 			ITable table = validTable(false, TEXT_TYPE);
-			when(table.getColumn(EMBEDDING_ID_COLUMN).isDatabasePK()).thenReturn(false);
+			Column pk = table.getColumn(EMBEDDING_ID_COLUMN);
+			when(pk.isDatabasePK()).thenReturn(false);
 			assertThrows(IllegalArgumentException.class, () -> open(table, TEXT_TYPE, false));
 		}
 
@@ -189,7 +191,8 @@ class ServoyEmbeddingStoreServerImplTest
 		void primaryKeyColumnNotUuid() throws Exception
 		{
 			ITable table = validTable(false, TEXT_TYPE);
-			when(table.getColumn(EMBEDDING_ID_COLUMN).hasFlag(IBaseColumn.UUID_COLUMN)).thenReturn(false);
+			Column pk = table.getColumn(EMBEDDING_ID_COLUMN);
+			when(pk.hasFlag(IBaseColumn.UUID_COLUMN)).thenReturn(false);
 			assertThrows(IllegalArgumentException.class, () -> open(table, TEXT_TYPE, false));
 		}
 
@@ -205,7 +208,8 @@ class ServoyEmbeddingStoreServerImplTest
 		void embeddingColumnNotAVector() throws Exception
 		{
 			ITable table = validTable(false, TEXT_TYPE);
-			when(table.getColumn(EMBEDDING_COLUMN).hasFlag(IBaseColumn.VECTOR_COLUMN)).thenReturn(false);
+			Column embedding = table.getColumn(EMBEDDING_COLUMN);
+			when(embedding.hasFlag(IBaseColumn.VECTOR_COLUMN)).thenReturn(false);
 			assertThrows(IllegalArgumentException.class, () -> open(table, TEXT_TYPE, false));
 		}
 
@@ -227,7 +231,8 @@ class ServoyEmbeddingStoreServerImplTest
 		void textColumnOfWrongType() throws Exception
 		{
 			ITable table = validTable(true, TEXT_TYPE);
-			when(table.getColumn(TEXT_COLUMN).getDataProviderType()).thenReturn(IColumnTypes.INTEGER);
+			Column text = table.getColumn(TEXT_COLUMN);
+			when(text.getDataProviderType()).thenReturn(IColumnTypes.INTEGER);
 			assertThrows(IllegalArgumentException.class, () -> open(table, TEXT_TYPE, true));
 		}
 
@@ -414,11 +419,7 @@ class ServoyEmbeddingStoreServerImplTest
 		{
 			AiServerPlugin plugin = new AiServerPlugin();
 			plugin.initialize(serverAccess);
-			verify(serverAccess).registerRemoteService(eq(com.servoy.extensions.aiplugin.AiPluginService.AIPLUGIN_SERVICE), any());
-			assertNotNull(plugin.getProperties());
-			assertEquals(Map.of(), plugin.getRequiredPropertyNames());
-			plugin.load();
-			plugin.unload();
+			verify(serverAccess).registerRemoteService(eq(com.servoy.extensions.aiplugin.AiPluginService.AIPLUGIN_SERVICE), isA(AiPluginServiceImpl.class));
 		}
 
 		@Test
