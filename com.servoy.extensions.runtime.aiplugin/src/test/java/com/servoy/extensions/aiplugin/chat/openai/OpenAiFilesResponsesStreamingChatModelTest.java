@@ -23,7 +23,6 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
-import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Stream;
 
 import org.junit.jupiter.api.AfterEach;
@@ -86,10 +85,11 @@ import dev.langchain4j.model.chat.request.json.JsonSchema;
 import dev.langchain4j.model.chat.request.json.JsonStringSchema;
 import dev.langchain4j.model.chat.response.ChatResponse;
 import dev.langchain4j.model.chat.response.CompleteToolCall;
+import dev.langchain4j.model.chat.response.PartialResponse;
+import dev.langchain4j.model.chat.response.PartialResponseContext;
 import dev.langchain4j.model.chat.response.PartialThinking;
 import dev.langchain4j.model.chat.response.PartialToolCall;
 import dev.langchain4j.model.chat.response.StreamingChatResponseHandler;
-import dev.langchain4j.model.chat.response.StreamingHandle;
 import dev.langchain4j.model.openaiofficial.OpenAiOfficialResponsesChatRequestParameters;
 import dev.langchain4j.model.output.FinishReason;
 
@@ -883,238 +883,6 @@ class OpenAiFilesResponsesStreamingChatModelTest
 		}
 	}
 
-	// ---------------------------------------------------------------- ResponsesEventHandler
-
-	@Nested
-	@DisplayName("ResponsesEventHandler")
-	class EventHandlerTests
-	{
-		private RecordingHandler recorder;
-		private AtomicReference<String> responseId;
-		private StreamingHandle streamingHandle;
-		private OpenAiFilesResponsesStreamingChatModel.ResponsesEventHandler handler;
-
-		@BeforeEach
-		void setUp()
-		{
-			recorder = new RecordingHandler();
-			responseId = new AtomicReference<>();
-			streamingHandle = mock(StreamingHandle.class);
-			handler = new OpenAiFilesResponsesStreamingChatModel.ResponsesEventHandler(recorder, responseId, "gpt-5", streamingHandle);
-		}
-
-		@Test
-		@DisplayName("created event stores the response id")
-		void createdStoresId()
-		{
-			handler.handleEvent(created("resp_9"));
-			assertEquals("resp_9", responseId.get());
-		}
-
-		@Test
-		@DisplayName("text deltas are streamed and accumulated into the final message")
-		void textStreaming()
-		{
-			handler.handleEvent(created("resp_1"));
-			handler.handleEvent(textDelta("Hel"));
-			handler.handleEvent(textDelta(""));
-			handler.handleEvent(textDelta("lo"));
-			handler.handleEvent(completed(response(ResponseStatus.COMPLETED, usage(1, 2, 3, 0, 0))));
-
-			assertEquals("Hello", recorder.text.toString());
-			ChatResponse r = recorder.response.getNow(null);
-			assertNotNull(r);
-			assertEquals("Hello", r.aiMessage().text());
-			assertEquals(FinishReason.STOP, r.finishReason());
-			assertEquals("resp_1", r.metadata().id());
-			assertEquals("gpt-5", r.metadata().modelName());
-			assertEquals(3, r.tokenUsage().totalTokenCount());
-		}
-
-		@Test
-		@DisplayName("reasoning deltas are reported as partial thinking")
-		void reasoningStreaming()
-		{
-			handler.handleEvent(reasoningTextDelta("a"));
-			handler.handleEvent(reasoningSummaryDelta("b"));
-			handler.handleEvent(reasoningTextDelta(""));
-			assertEquals(List.of("a", "b"), recorder.thinking);
-		}
-
-		@Test
-		@DisplayName("function calls are assembled from added/delta/done events")
-		void functionCallStreaming()
-		{
-			handler.handleEvent(functionCallAdded("item_1", "call_1", "lookup"));
-			handler.handleEvent(functionCallArgsDelta("item_1", "{\"q\":"));
-			handler.handleEvent(functionCallArgsDelta("item_1", ""));
-			handler.handleEvent(functionCallArgsDelta("item_1", "1}"));
-			handler.handleEvent(functionCallArgsDone("item_1", "{\"q\":1}"));
-			handler.handleEvent(completed(response(ResponseStatus.COMPLETED, null)));
-
-			assertEquals(2, recorder.partialToolCalls.size());
-			assertEquals("call_1", recorder.partialToolCalls.get(0).id());
-			assertEquals("lookup", recorder.partialToolCalls.get(0).name());
-			assertEquals(1, recorder.completeToolCalls.size());
-			assertEquals(0, recorder.completeToolCalls.get(0).index());
-			assertEquals("{\"q\":1}", recorder.completeToolCalls.get(0).toolExecutionRequest().arguments());
-
-			ChatResponse r = recorder.response.getNow(null);
-			assertNotNull(r);
-			assertEquals(FinishReason.TOOL_EXECUTION, r.finishReason());
-			assertEquals(1, r.aiMessage().toolExecutionRequests().size());
-		}
-
-		@Test
-		@DisplayName("two function calls get increasing indices")
-		void twoFunctionCalls()
-		{
-			handler.handleEvent(functionCallAdded("item_1", "call_1", "a"));
-			handler.handleEvent(functionCallAdded("item_2", "call_2", "b"));
-			handler.handleEvent(functionCallArgsDone("item_2", "{}"));
-			handler.handleEvent(functionCallArgsDone("item_1", "{}"));
-			assertEquals(1, recorder.completeToolCalls.get(0).index());
-			assertEquals(0, recorder.completeToolCalls.get(1).index());
-		}
-
-		@Test
-		@DisplayName("deltas/done for an unknown item id are ignored")
-		void unknownItemIgnored()
-		{
-			handler.handleEvent(functionCallArgsDelta("nope", "x"));
-			handler.handleEvent(functionCallArgsDone("nope", "{}"));
-			assertTrue(recorder.partialToolCalls.isEmpty());
-			assertTrue(recorder.completeToolCalls.isEmpty());
-			assertFalse(recorder.error.isDone());
-		}
-
-		@Test
-		@DisplayName("incomplete response completes normally with finish reason LENGTH")
-		void incomplete()
-		{
-			com.openai.models.responses.Response incompleteResponse = response(ResponseStatus.INCOMPLETE, null);
-			ResponseIncompleteEvent e = mock(ResponseIncompleteEvent.class);
-			when(e.response()).thenReturn(incompleteResponse);
-			ResponseStreamEvent ev = mock(ResponseStreamEvent.class);
-			when(ev.isIncomplete()).thenReturn(true);
-			when(ev.asIncomplete()).thenReturn(e);
-
-			handler.handleEvent(textDelta("partial"));
-			handler.handleEvent(ev);
-
-			ChatResponse r = recorder.response.getNow(null);
-			assertNotNull(r);
-			assertEquals(FinishReason.LENGTH, r.finishReason());
-			assertEquals("partial", r.aiMessage().text());
-		}
-
-		@Test
-		@DisplayName("error event reports a RuntimeException")
-		void errorEvent()
-		{
-			ResponseErrorEvent e = mock(ResponseErrorEvent.class);
-			when(e.message()).thenReturn("boom");
-			ResponseStreamEvent ev = mock(ResponseStreamEvent.class);
-			when(ev.isError()).thenReturn(true);
-			when(ev.asError()).thenReturn(e);
-
-			handler.handleEvent(ev);
-
-			Throwable t = recorder.error.getNow(null);
-			assertNotNull(t);
-			assertTrue(t.getMessage().contains("boom"));
-		}
-
-		@Test
-		@DisplayName("failed event reports the error message, or a default when missing")
-		void failedEvent()
-		{
-			ResponseError error = mock(ResponseError.class);
-			when(error.message()).thenReturn("quota exceeded");
-			com.openai.models.responses.Response r = mock(com.openai.models.responses.Response.class);
-			when(r.error()).thenReturn(Optional.of(error));
-			ResponseFailedEvent e = mock(ResponseFailedEvent.class);
-			when(e.response()).thenReturn(r);
-			ResponseStreamEvent ev = mock(ResponseStreamEvent.class);
-			when(ev.isFailed()).thenReturn(true);
-			when(ev.asFailed()).thenReturn(e);
-			handler.handleEvent(ev);
-			assertTrue(recorder.error.getNow(null).getMessage().contains("quota exceeded"));
-
-			RecordingHandler second = new RecordingHandler();
-			var handler2 = new OpenAiFilesResponsesStreamingChatModel.ResponsesEventHandler(second, new AtomicReference<>(), "gpt-5", streamingHandle);
-			com.openai.models.responses.Response noError = mock(com.openai.models.responses.Response.class);
-			ResponseFailedEvent e2 = mock(ResponseFailedEvent.class);
-			when(e2.response()).thenReturn(noError);
-			ResponseStreamEvent ev2 = mock(ResponseStreamEvent.class);
-			when(ev2.isFailed()).thenReturn(true);
-			when(ev2.asFailed()).thenReturn(e2);
-			handler2.handleEvent(ev2);
-			assertTrue(second.error.getNow(null).getMessage().contains("Response failed"));
-		}
-
-		@Test
-		@DisplayName("failed event with a blank message falls back to the error's toString")
-		void failedBlankMessage()
-		{
-			ResponseError error = mock(ResponseError.class);
-			when(error.message()).thenReturn(" ");
-			when(error.toString()).thenReturn("ERR-OBJECT");
-			com.openai.models.responses.Response r = mock(com.openai.models.responses.Response.class);
-			when(r.error()).thenReturn(Optional.of(error));
-			ResponseFailedEvent e = mock(ResponseFailedEvent.class);
-			when(e.response()).thenReturn(r);
-			ResponseStreamEvent ev = mock(ResponseStreamEvent.class);
-			when(ev.isFailed()).thenReturn(true);
-			when(ev.asFailed()).thenReturn(e);
-			handler.handleEvent(ev);
-			assertTrue(recorder.error.getNow(null).getMessage().contains("ERR-OBJECT"));
-		}
-
-		@Test
-		@DisplayName("a cancelled stream throws CancellationException and emits nothing")
-		void cancelled()
-		{
-			when(streamingHandle.isCancelled()).thenReturn(true);
-			assertThrows(CancellationException.class, () -> handler.handleEvent(textDelta("x")));
-			assertEquals(0, recorder.text.length());
-		}
-
-		@Test
-		@DisplayName("no completion is delivered after cancellation")
-		void noCompletionWhenCancelled()
-		{
-			handler.handleEvent(textDelta("x"));
-			when(streamingHandle.isCancelled()).thenReturn(true);
-			assertThrows(CancellationException.class, () -> handler.handleEvent(completed(response(ResponseStatus.COMPLETED, null))));
-			assertFalse(recorder.response.isDone());
-		}
-
-		@Test
-		@DisplayName("a failing user handler on completion is reported through onError")
-		void completionHandlerThrows()
-		{
-			RecordingHandler failing = new RecordingHandler()
-			{
-				@Override
-				public void onCompleteResponse(ChatResponse completeResponse)
-				{
-					throw new IllegalStateException("handler broke");
-				}
-			};
-			var h = new OpenAiFilesResponsesStreamingChatModel.ResponsesEventHandler(failing, new AtomicReference<>(), "gpt-5", streamingHandle);
-			h.handleEvent(completed(response(ResponseStatus.COMPLETED, null)));
-			assertInstanceOf(IllegalStateException.class, failing.error.getNow(null));
-		}
-
-		@Test
-		@DisplayName("unknown events are tolerated")
-		void unknownEvent()
-		{
-			assertDoesNotThrow(() -> handler.handleEvent(mock(ResponseStreamEvent.class)));
-		}
-	}
-
 	// ---------------------------------------------------------------- doChat
 
 	@Nested
@@ -1219,6 +987,238 @@ class OpenAiFilesResponsesStreamingChatModelTest
 			ChatRequest bad = ChatRequest.builder().messages(UserMessage.from("hi"))
 				.parameters(DefaultChatRequestParameters.builder().modelName("gpt-5").topK(3).build()).build();
 			assertThrows(UnsupportedFeatureException.class, () -> model.doChat(bad, new RecordingHandler()));
+		}
+
+		// ---- the events of the Responses API stream, delivered through doChat
+
+		/** Streams the given events through doChat and waits until the stream is closed (all events handled). */
+		private void streamEvents(StreamingChatResponseHandler handler, ResponseStreamEvent... events)
+		{
+			when(responses.createStreaming(any(ResponseCreateParams.class))).thenReturn(stream);
+			when(stream.stream()).thenReturn(Stream.of(events));
+			model.doChat(chatRequest(), handler);
+			verify(stream, org.mockito.Mockito.timeout(5000).atLeastOnce()).close();
+		}
+
+		/** A handler that cancels the request as soon as it receives the first text. */
+		private static class CancellingHandler extends RecordingHandler
+		{
+			@Override
+			public void onPartialResponse(PartialResponse partialResponse, PartialResponseContext context)
+			{
+				super.onPartialResponse(partialResponse.text());
+				context.streamingHandle().cancel();
+			}
+		}
+
+		private static ResponseStreamEvent failedEvent(com.openai.models.responses.Response failedResponse)
+		{
+			ResponseFailedEvent e = mock(ResponseFailedEvent.class);
+			when(e.response()).thenReturn(failedResponse);
+			ResponseStreamEvent ev = mock(ResponseStreamEvent.class);
+			when(ev.isFailed()).thenReturn(true);
+			when(ev.asFailed()).thenReturn(e);
+			return ev;
+		}
+
+		@Test
+		@DisplayName("text deltas are streamed and accumulated into the final message")
+		void textStreaming()
+		{
+			RecordingHandler recorder = new RecordingHandler();
+			streamEvents(recorder, created("resp_1"), textDelta("Hel"), textDelta(""), textDelta("lo"),
+				completed(response(ResponseStatus.COMPLETED, usage(1, 2, 3, 0, 0))));
+
+			assertEquals("Hello", recorder.text.toString());
+			ChatResponse r = recorder.response.getNow(null);
+			assertNotNull(r);
+			assertEquals("Hello", r.aiMessage().text());
+			assertEquals(FinishReason.STOP, r.finishReason());
+			assertEquals("resp_1", r.metadata().id());
+			assertEquals("gpt-5", r.metadata().modelName());
+			assertEquals(3, r.tokenUsage().totalTokenCount());
+		}
+
+		@Test
+		@DisplayName("reasoning deltas are reported as partial thinking")
+		void reasoningStreaming()
+		{
+			RecordingHandler recorder = new RecordingHandler();
+			streamEvents(recorder, reasoningTextDelta("a"), reasoningSummaryDelta("b"), reasoningTextDelta(""));
+			assertEquals(List.of("a", "b"), recorder.thinking);
+		}
+
+		@Test
+		@DisplayName("function calls are assembled from added/delta/done events")
+		void functionCallStreaming()
+		{
+			RecordingHandler recorder = new RecordingHandler();
+			streamEvents(recorder, functionCallAdded("item_1", "call_1", "lookup"), functionCallArgsDelta("item_1", "{\"q\":"),
+				functionCallArgsDelta("item_1", ""), functionCallArgsDelta("item_1", "1}"), functionCallArgsDone("item_1", "{\"q\":1}"),
+				completed(response(ResponseStatus.COMPLETED, null)));
+
+			assertEquals(2, recorder.partialToolCalls.size());
+			assertEquals("call_1", recorder.partialToolCalls.get(0).id());
+			assertEquals("lookup", recorder.partialToolCalls.get(0).name());
+			assertEquals(1, recorder.completeToolCalls.size());
+			assertEquals(0, recorder.completeToolCalls.get(0).index());
+			assertEquals("{\"q\":1}", recorder.completeToolCalls.get(0).toolExecutionRequest().arguments());
+
+			ChatResponse r = recorder.response.getNow(null);
+			assertNotNull(r);
+			assertEquals(FinishReason.TOOL_EXECUTION, r.finishReason());
+			assertEquals(1, r.aiMessage().toolExecutionRequests().size());
+		}
+
+		@Test
+		@DisplayName("two function calls get increasing indices")
+		void twoFunctionCalls()
+		{
+			RecordingHandler recorder = new RecordingHandler();
+			streamEvents(recorder, functionCallAdded("item_1", "call_1", "a"), functionCallAdded("item_2", "call_2", "b"),
+				functionCallArgsDone("item_2", "{}"), functionCallArgsDone("item_1", "{}"));
+			assertEquals(1, recorder.completeToolCalls.get(0).index());
+			assertEquals(0, recorder.completeToolCalls.get(1).index());
+		}
+
+		@Test
+		@DisplayName("deltas/done for an unknown item id are ignored")
+		void unknownItemIgnored()
+		{
+			RecordingHandler recorder = new RecordingHandler();
+			streamEvents(recorder, functionCallArgsDelta("nope", "x"), functionCallArgsDone("nope", "{}"));
+			assertTrue(recorder.partialToolCalls.isEmpty());
+			assertTrue(recorder.completeToolCalls.isEmpty());
+			assertFalse(recorder.error.isDone());
+		}
+
+		@Test
+		@DisplayName("incomplete response completes normally with finish reason LENGTH")
+		void incomplete()
+		{
+			com.openai.models.responses.Response incompleteResponse = response(ResponseStatus.INCOMPLETE, null);
+			ResponseIncompleteEvent e = mock(ResponseIncompleteEvent.class);
+			when(e.response()).thenReturn(incompleteResponse);
+			ResponseStreamEvent ev = mock(ResponseStreamEvent.class);
+			when(ev.isIncomplete()).thenReturn(true);
+			when(ev.asIncomplete()).thenReturn(e);
+
+			RecordingHandler recorder = new RecordingHandler();
+			streamEvents(recorder, textDelta("partial"), ev);
+
+			ChatResponse r = recorder.response.getNow(null);
+			assertNotNull(r);
+			assertEquals(FinishReason.LENGTH, r.finishReason());
+			assertEquals("partial", r.aiMessage().text());
+		}
+
+		@Test
+		@DisplayName("error event reports a RuntimeException")
+		void errorEvent() throws Exception
+		{
+			ResponseErrorEvent e = mock(ResponseErrorEvent.class);
+			when(e.message()).thenReturn("boom");
+			ResponseStreamEvent ev = mock(ResponseStreamEvent.class);
+			when(ev.isError()).thenReturn(true);
+			when(ev.asError()).thenReturn(e);
+
+			RecordingHandler recorder = new RecordingHandler();
+			streamEvents(recorder, ev);
+
+			assertTrue(recorder.error.get(5, TimeUnit.SECONDS).getMessage().contains("boom"));
+		}
+
+		@Test
+		@DisplayName("failed event reports the error message")
+		void failedEvent() throws Exception
+		{
+			ResponseError error = mock(ResponseError.class);
+			when(error.message()).thenReturn("quota exceeded");
+			com.openai.models.responses.Response failed = mock(com.openai.models.responses.Response.class);
+			when(failed.error()).thenReturn(Optional.of(error));
+
+			RecordingHandler recorder = new RecordingHandler();
+			streamEvents(recorder, failedEvent(failed));
+
+			assertTrue(recorder.error.get(5, TimeUnit.SECONDS).getMessage().contains("quota exceeded"));
+		}
+
+		@Test
+		@DisplayName("failed event without an error reports a default message")
+		void failedEventWithoutError() throws Exception
+		{
+			com.openai.models.responses.Response failed = mock(com.openai.models.responses.Response.class);
+
+			RecordingHandler recorder = new RecordingHandler();
+			streamEvents(recorder, failedEvent(failed));
+
+			assertTrue(recorder.error.get(5, TimeUnit.SECONDS).getMessage().contains("Response failed"));
+		}
+
+		@Test
+		@DisplayName("failed event with a blank message falls back to the error's toString")
+		void failedBlankMessage() throws Exception
+		{
+			ResponseError error = mock(ResponseError.class);
+			when(error.message()).thenReturn(" ");
+			when(error.toString()).thenReturn("ERR-OBJECT");
+			com.openai.models.responses.Response failed = mock(com.openai.models.responses.Response.class);
+			when(failed.error()).thenReturn(Optional.of(error));
+
+			RecordingHandler recorder = new RecordingHandler();
+			streamEvents(recorder, failedEvent(failed));
+
+			assertTrue(recorder.error.get(5, TimeUnit.SECONDS).getMessage().contains("ERR-OBJECT"));
+		}
+
+		@Test
+		@DisplayName("cancelling during the stream stops later events and reports a CancellationException")
+		void cancelled() throws Exception
+		{
+			CancellingHandler recorder = new CancellingHandler();
+			streamEvents(recorder, textDelta("a"), textDelta("b"));
+
+			assertInstanceOf(CancellationException.class, recorder.error.get(5, TimeUnit.SECONDS));
+			assertEquals("a", recorder.text.toString());
+		}
+
+		@Test
+		@DisplayName("no completion is delivered after cancellation")
+		void noCompletionWhenCancelled() throws Exception
+		{
+			CancellingHandler recorder = new CancellingHandler();
+			streamEvents(recorder, textDelta("x"), completed(response(ResponseStatus.COMPLETED, null)));
+
+			assertInstanceOf(CancellationException.class, recorder.error.get(5, TimeUnit.SECONDS));
+			assertFalse(recorder.response.isDone());
+		}
+
+		@Test
+		@DisplayName("a failing user handler on completion is reported through onError")
+		void completionHandlerThrows() throws Exception
+		{
+			RecordingHandler failing = new RecordingHandler()
+			{
+				@Override
+				public void onCompleteResponse(ChatResponse completeResponse)
+				{
+					throw new IllegalStateException("handler broke");
+				}
+			};
+			streamEvents(failing, completed(response(ResponseStatus.COMPLETED, null)));
+
+			assertInstanceOf(IllegalStateException.class, failing.error.get(5, TimeUnit.SECONDS));
+		}
+
+		@Test
+		@DisplayName("unknown events are tolerated")
+		void unknownEvent()
+		{
+			RecordingHandler recorder = new RecordingHandler();
+			streamEvents(recorder, mock(ResponseStreamEvent.class));
+
+			assertFalse(recorder.error.isDone());
+			assertFalse(recorder.response.isDone());
 		}
 	}
 }

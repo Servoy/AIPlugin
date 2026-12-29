@@ -1444,8 +1444,7 @@ public class OpenAiFilesResponsesStreamingChatModel implements StreamingChatMode
 	/**
 	 * Event handler for Responses API streaming.
 	 */
-	// visible for testing
-	static class ResponsesEventHandler
+	private static class ResponsesEventHandler
 	{
 
 		private final MappingTrackingStreamingChatResponseHandler handler;
