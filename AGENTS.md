@@ -118,69 +118,19 @@ The build produces:
 
 ## Tooling Instructions
 
-### Eclipse MCP Server Tools — PREFERRED
+Eclipse MCP tool rules (Code Mode via `execute`, studying Java with the JDT tools, `eclipse-coder` for writes, compile and quick-fix loop, `eclipse-git` usage, build/log/console, running tests, navigation): `servoy-eclipse/opencode_instructions/eclipse-tools.md`, loaded via `/install-skills`; read it if it is not in your instructions. What follows is specific to this repo.
 
-This project is developed inside Eclipse. **Always prefer Eclipse MCP server tools over built-in file tools** for all file operations.
+There are two Eclipse projects in this checkout. Pass the right one as the `projectName` parameter for every Eclipse MCP tool call:
 
-There are two Eclipse projects in this checkout:
-- `servoy-aiplugin` — the git root. Use it as `projectName` for root-level files: `AGENTS.md`, `opencode.json`, `docs/`, `.opencode/`, `.github/`, `README.md`.
-- `com.servoy.extensions.runtime.aiplugin` — the plugin. Use it as `projectName` for `pom.xml`, `src/` and everything else under the plugin directory (Java compile, quick fix, refactoring and JUnit tools only work here).
-
-**⚠️ Everything runs through Code Mode.** The Eclipse MCP servers (`eclipse-coder`, `eclipse-ide`, `eclipse-git`, `eclipse-pde`, `eclipse-runner`, `eclipse-context`) and the other MCP tools (`memory`, `time`, the `codebase_*` index tools) are exposed **only through Code Mode** — there is no direct top-level tool. Call each from inside the **`execute`** tool using bracket notation, e.g. `await tools["eclipse-coder"].replaceString({ ... })` or `await tools["eclipse-ide"].getCompilationErrors({ ... })`. **NEVER** call them as plain tools (`eclipse-coder_replaceString`, `eclipse-ide_getCompilationErrors`, `tools.eclipse_ide...`) — those names do not exist in Code Mode and the call fails with *"No tool named ... is currently available."* When that happens, **do not fall back to the built-in `edit`/`write`** — fix the call by wrapping it in `execute` with the bracket form. If a tool is not shown, find it with `search(...)` inside an `execute` script (synchronous — no `await`). The only tools called directly are the built-in `read`, `grep`, `glob`, and `shell`.
-
-**Every file inside an Eclipse project (both projects above) MUST be edited through `eclipse-coder`**, never the built-in `edit`/`write` (they write behind Eclipse's back and desync the editor, JDT model and undo history). In the table below, each "Use" entry is shorthand for the bracketed Code Mode call, e.g. `tools["eclipse-ide"].readProjectResource(...)`.
-
-| Operation | Use (via `execute`) | Do NOT use |
-|---|---|---|
-| Read files | `tools["eclipse-ide"].readProjectResource` (also `getSource`, `getFilteredSource`) | built-in `read` tool |
-| Write/create files | `tools["eclipse-coder"].createFile` / `replaceFileContent` | built-in `write` tool |
-| Edit files | `tools["eclipse-coder"].replaceString` / `applyPatch` / `insertIntoFile` / `applyTextEdits` / `deleteLinesInFile` | built-in `edit` tool |
-| Search text | `tools["eclipse-ide"].fileSearch` / `fileSearchRegExp` | built-in `grep` |
-| Find files | `tools["eclipse-ide"].findFiles` | built-in `glob` |
-| Find types | `tools["eclipse-ide"].searchTypes` | — |
-| Find methods | `tools["eclipse-ide"].searchMethods` | — |
-| Find references | `tools["eclipse-ide"].findReferences` | — |
-| Class outline | `tools["eclipse-ide"].getClassOutline` | — |
-| Read method source | `tools["eclipse-ide"].getMethodSource` | — |
-| Type hierarchy | `tools["eclipse-ide"].getTypeHierarchy` | — |
-| Compilation errors | `tools["eclipse-ide"].getCompilationErrors` | — |
-| Quick fixes | `tools["eclipse-ide"].executeQuickFix` | — |
-| Organize imports | `tools["eclipse-coder"].organizeImports` | — |
-| Format code | `tools["eclipse-coder"].formatFile` | — |
-| Java refactoring | `tools["eclipse-coder"].refactorRename*` / `refactorMove*` | manual find-replace |
-| Git operations | `tools["eclipse-git"].git*` | — |
-| Run tests | `tools["eclipse-ide"].runJUnitTests` (discover with `findTestClasses`) | — |
-| Project layout | `tools["eclipse-ide"].getProjectLayout` | `ls` / `dir` |
+- `com.servoy.extensions.runtime.aiplugin` — the plugin. Use it for `pom.xml`, `src/` and everything else under the plugin directory (Java compile, quick fix, refactoring and JUnit tools only work here).
+- `servoy-aiplugin` — the git root. Use it for root-level files: `AGENTS.md`, `opencode.json`, `docs/`, `.opencode/`, `.github/`, `README.md`.
 
 ### Exceptions — Bash is fine for:
 
 - **Maven commands**: `./mvnw package`, `./mvnw test`, `./mvnw clean`, `./mvnw versions:display-dependency-updates`, etc. (run from `com.servoy.extensions.runtime.aiplugin/`)
-- **Git operations** not covered by Eclipse MCP (e.g., complex log queries, rebasing)
 - **System commands**: checking environment, running scripts
 
-### Code Discovery
-
-For exact Java facts (callers, references, hierarchy, compile errors) use the Eclipse MCP tools above. For vague "where does X live" questions use the semantic index tools (`codebase_context`, `codebase_search`, `implementation_lookup`, `find_similar`); see the global `AGENTS.md` for when to use which.
-
-### Eclipse Project Names
-
-- `com.servoy.extensions.runtime.aiplugin` — the plugin; use for all Java/`pom.xml` work.
-- `servoy-aiplugin` — the git root; use for `AGENTS.md`, `docs/`, `.opencode/`, `.github/`, `opencode.json`.
-
-Pass the right one as the `projectName` parameter for every Eclipse MCP tool call.
-
-## After Every Code Change
-
-1. **Check compilation errors**: Run `tools["eclipse-ide"].getCompilationErrors` (via `execute`) after every change to verify the code compiles cleanly.
-2. **Fix errors with quick fixes**: Use `tools["eclipse-ide"].executeQuickFix` to resolve compilation errors whenever possible — prefer this over manual edits.
-3. **Organize imports**: Run `tools["eclipse-coder"].organizeImports` on every modified Java file to clean up unused imports and sort them correctly.
-4. **Use Eclipse refactoring tools for renames**: Never manually find-replace to rename fields, methods, classes, or packages. Always use:
-   - `tools["eclipse-coder"].refactorRenameJavaType` — for class/interface/enum renames
-   - `tools["eclipse-coder"].refactorRenamePackage` — for package renames
-   - `tools["eclipse-coder"].refactorMoveJavaType` — for moving types between packages
-   - `tools["eclipse-coder"].refactorExtractTypeToNewFile` — for extracting nested types
-   These tools update all references across the entire workspace automatically.
-5. **Format code**: Run `tools["eclipse-coder"].formatFile` on modified files to ensure consistent formatting.
+For vague "where does X live" questions use the semantic index tools (`codebase_context`, `codebase_search`, `implementation_lookup`, `find_similar`); for exact Java facts use the Eclipse tools.
 
 ## Code Conventions
 
